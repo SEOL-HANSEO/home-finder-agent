@@ -13,6 +13,7 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import ai_assistant
 from nearby import nearby_parking
+from parking_fee_alerts import fee_snapshot, matching_fee_alerts
 from parking_provider import ParkingProviderError, provider_calls
 from rate_limit import check_rate_limit
 import security_agent
@@ -374,6 +375,55 @@ def favorites():
         abort(400)
     except store.SupabaseError:
         return jsonify(message="즐겨찾기를 저장하거나 불러오지 못했습니다."), 503
+
+
+@parking_demo.route("/favorites/email-alerts", methods=["GET", "POST"])
+def favorite_email_alerts():
+    user = current_user()
+    if not user:
+        return jsonify(message="로그인 후 이메일 알림을 설정할 수 있어요."), 401
+    token = session["access_token"]
+    confirmed = bool(user.get("email") and user.get("email_confirmed_at"))
+    subscriptions = "/rest/v1/parking_email_subscriptions"
+    try:
+        if request.method == "GET":
+            rows = store.call(subscriptions + "?select=user_id&limit=1", token=token)
+            return jsonify(enabled=bool(rows), confirmed=confirmed)
+
+        check_form_token()
+        action = request.form.get("action")
+        if action == "enable":
+            if not confirmed:
+                return jsonify(message="가입한 이메일을 인증한 뒤 알림을 켜 주세요."), 403
+            store.call(subscriptions + "?on_conflict=user_id", method="POST", token=token,
+                       body={"user_id": user["id"]}, prefer="resolution=ignore-duplicates,return=minimal")
+        elif action == "disable":
+            store.call(subscriptions + f"?user_id=eq.{user['id']}", method="DELETE", token=token,
+                       prefer="return=minimal")
+        else:
+            abort(400)
+    except store.SupabaseError:
+        return jsonify(message="이메일 알림 설정을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요."), 503
+    return jsonify(enabled=action == "enable", confirmed=confirmed)
+
+
+@parking_demo.get("/favorites/fee-alerts")
+def favorite_fee_alerts():
+    if not current_user():
+        return jsonify(message="로그인 후 즐겨찾기 요금 알림을 볼 수 있어요."), 401
+    check_rate_limit("favorite_fee_alerts", per_session=10, total=120)
+    state, index = fee_snapshot()
+    alerts, unknown = [], 0
+    if state == "ready":
+        try:
+            items = store.call(
+                "/rest/v1/parking_favorites?select=place_key,name,area,lat,lon&order=created_at.desc&limit=200",
+                token=session["access_token"],
+            )
+        except store.SupabaseError:
+            return jsonify(message="즐겨찾기 요금을 확인하지 못했어요."), 503
+        alerts, unknown = matching_fee_alerts(items, index)
+    return jsonify(state=state, alerts=alerts, unknown=unknown)
 
 
 @parking_demo.post("/favorites/command")

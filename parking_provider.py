@@ -18,7 +18,7 @@ class ParkingProviderError(Exception):
     pass
 
 
-def search_parking(location, place_type, limit=None):
+def parking_rows(*, fee=None):
     key = os.environ.get("PARKING_API_KEY", "").strip()
     config_path = Path(__file__).with_name(".env")
     if not key and config_path.exists():
@@ -28,16 +28,17 @@ def search_parking(location, place_type, limit=None):
                 break
     if not key:
         raise ParkingProviderError("공공데이터 API 인증키가 설정되지 않았습니다.")
-    query = "".join(location.split()).casefold()
-    matches = []
     page = 1
+    received = 0
     while page <= MAX_PAGES:
-        params = urlencode({
+        params = {
             "serviceKey": unquote(key), "type": "json",
-            "pageNo": page, "numOfRows": PAGE_SIZE, "parkingchrgeInfo": "무료",
-        })
+            "pageNo": page, "numOfRows": PAGE_SIZE,
+        }
+        if fee is not None:
+            params["parkingchrgeInfo"] = fee
         try:
-            req = Request(f"{API_URL}?{params}", headers={"Accept": "application/json"})
+            req = Request(f"{API_URL}?{urlencode(params)}", headers={"Accept": "application/json"})
             provider_calls.set(provider_calls.get() + 1)
             with urlopen(req, timeout=20) as response:
                 payload = json.load(response)
@@ -54,46 +55,56 @@ def search_parking(location, place_type, limit=None):
                 items = [items]
             if items is None:
                 items = []
-            if not isinstance(items, list):
+            if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
                 raise ValueError("Unexpected item list")
+            if fee is None and "totalCount" not in body:
+                raise ValueError("Missing total count for fee snapshot")
             total = int(body.get("totalCount", len(items)))
         except ParkingProviderError:
             raise
-        except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError):
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, TypeError, AttributeError):
             raise ParkingProviderError("공공데이터를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.") from None
 
-        for item in items:
-            if str(item.get("parkingchrgeInfo", "")).strip() != "무료":
-                continue
-            kind = str(item.get("prkplceType", "")).strip()
-            if place_type != "all" and kind != {"off_street": "노외", "on_street": "노상"}[place_type]:
-                continue
-            address = str(item.get("rdnmadr") or item.get("lnmadr") or "").strip()
-            searchable = " ".join(str(item.get(field) or "") for field in ("rdnmadr", "lnmadr", "prkplceNm"))
-            if query not in "".join(searchable.split()).casefold():
-                continue
-            try:
-                lat, lon = float(item.get("latitude")), float(item.get("longitude"))
-                if not (math.isfinite(lat) and math.isfinite(lon) and 33 <= lat <= 39 and 124 <= lon <= 132):
-                    lat = lon = None
-            except (TypeError, ValueError):
-                lat = lon = None
-            matches.append({
-                "name": str(item.get("prkplceNm") or "이름 없는 주차장"),
-                "area": address or "주소 정보 없음",
-                "place_type": "off_street" if kind == "노외" else "on_street" if kind == "노상" else "other",
-                "lat": lat, "lon": lon,
-                "reference_date": str(item.get("referenceDate") or ""),
-                "provider": str(item.get("instt_nm") or ""),
-                "spaces": str(item.get("prkcmprt") or ""),
-                "weekday_start": str(item.get("weekdayOperOpenHhmm") or ""),
-                "weekday_end": str(item.get("weekdayOperColseHhmm") or ""),
-            })
-        if limit is not None and len(matches) >= limit:
-            return matches[:limit]
-        if page * PAGE_SIZE >= total:
-            return matches
-        if not items:
+        received += len(items)
+        if total < 0 or (len(items) < PAGE_SIZE and received < total):
             raise ParkingProviderError("공공데이터의 일부를 불러오지 못했습니다. 다시 시도해 주세요.")
+        yield from items
+        if received >= total:
+            return
         page += 1
     raise ParkingProviderError("검색 가능한 데이터 양을 초과했습니다. 잠시 후 다시 시도해 주세요.")
+
+
+def search_parking(location, place_type, limit=None):
+    query = "".join(location.split()).casefold()
+    matches = []
+    for item in parking_rows(fee="무료"):
+        if str(item.get("parkingchrgeInfo", "")).strip() != "무료":
+            continue
+        kind = str(item.get("prkplceType", "")).strip()
+        if place_type != "all" and kind != {"off_street": "노외", "on_street": "노상"}[place_type]:
+            continue
+        address = str(item.get("rdnmadr") or item.get("lnmadr") or "").strip()
+        searchable = " ".join(str(item.get(field) or "") for field in ("rdnmadr", "lnmadr", "prkplceNm"))
+        if query not in "".join(searchable.split()).casefold():
+            continue
+        try:
+            lat, lon = float(item.get("latitude")), float(item.get("longitude"))
+            if not (math.isfinite(lat) and math.isfinite(lon) and 33 <= lat <= 39 and 124 <= lon <= 132):
+                lat = lon = None
+        except (TypeError, ValueError):
+            lat = lon = None
+        matches.append({
+            "name": str(item.get("prkplceNm") or "이름 없는 주차장"),
+            "area": address or "주소 정보 없음",
+            "place_type": "off_street" if kind == "노외" else "on_street" if kind == "노상" else "other",
+            "lat": lat, "lon": lon,
+            "reference_date": str(item.get("referenceDate") or ""),
+            "provider": str(item.get("instt_nm") or ""),
+            "spaces": str(item.get("prkcmprt") or ""),
+            "weekday_start": str(item.get("weekdayOperOpenHhmm") or ""),
+            "weekday_end": str(item.get("weekdayOperColseHhmm") or ""),
+        })
+        if limit is not None and len(matches) >= limit:
+            return matches[:limit]
+    return matches

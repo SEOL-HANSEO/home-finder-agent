@@ -17,3 +17,6 @@ drop policy if exists "add own favorites" on public.parking_favorites;
 create policy "add own favorites" on public.parking_favorites for insert to authenticated with check (user_id = (select auth.uid()));
 drop policy if exists "delete own favorites" on public.parking_favorites;
 create policy "delete own favorites" on public.parking_favorites for delete to authenticated using (user_id = (select auth.uid()));
+
+-- The standalone notification job reads only the configured account.
+grant select on public.parking_favorites to service_role;

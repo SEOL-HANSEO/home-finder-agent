@@ -55,3 +55,17 @@ AI 대화에는 Gemini `gemini-3.1-flash-lite`를 사용합니다. 반드시 **�
 `render.yaml`은 Python 웹 서비스와 운영용 Gunicorn 실행 명령을 정의합니다. 배포 환경에서 `PARKING_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`를 Render 환경 변수로 설정합니다. 실제 키는 저장소나 `render.yaml`에 넣지 않습니다. Supabase Auth의 사이트 URL과 이메일 확인 리디렉션 허용 URL도 배포 주소에 맞춰 설정해야 합니다.
 
 세션과 검색·인증 요청 제한은 서버의 로컬 SQLite에 저장됩니다. Render의 임시 파일 시스템에서는 재시작이나 재배포 후 세션과 제한 기록이 사라질 수 있으며, 서버를 여러 인스턴스로 확장하면 공유되지 않습니다. 이 구성은 단일 인스턴스용이며 전체 요청 제한으로 인해 한 사용자의 과도한 요청이 다른 사용자를 제한할 수 있습니다. 다중 인스턴스 운영에는 공유 저장소와 추가적인 남용 방어가 필요합니다. 배포 후 실제 외부 연결과 인증 과정을 확인하세요.
+
+## 즐겨찾기 유료 전환 Gmail 알림
+
+이 작업은 웹사이트와 별도로 실행됩니다. 로그인한 회원이 즐겨찾기에서 이메일 알림을 켜면, 예약 작업이 그 회원의 즐겨찾기를 공공데이터와 비교합니다. 명시적으로 유료인 경우에만 가입할 때 인증한 이메일로 보냅니다. 데이터베이스에는 `supabase/email_alerts.sql`을 적용합니다. 한 번 알린 주차장은 이후 무료가 확인되기 전까지 다시 발송하지 않습니다. 발송 기록은 로컬 `instance/parking-fee-mail.sqlite3`에 보관합니다.
+
+1. Google 계정에 2단계 인증을 켜고 [앱 비밀번호](https://myaccount.google.com/apppasswords)를 만듭니다.
+2. 프로젝트 폴더에서 `python -B -m parking_fee_mail --configure`를 실행합니다. 발신 Gmail과 무료주차장 로그인 이메일을 입력하면 테스트 메일을 받을 계정을 찾습니다. 앱 비밀번호는 입력할 때 화면에 표시되지 않고 로컬 `.env`에 저장됩니다. `SUPABASE_SECRET_KEY`와 `PARKING_API_KEY`가 설정되어 있어야 합니다. 서버 역할의 즐겨찾기 조회가 거부되면 [즐겨찾기 스키마](supabase/favorites.sql) 마지막의 `grant select`를 SQL Editor에서 적용합니다.
+3. 설정 명령은 Gmail 인증을 확인한 뒤 Ubuntu 장치 시간으로 매일 오전 9시에 실행하는 사용자 cron 항목을 추가합니다. cron이 동작하고 Ubuntu가 켜져 있을 때 확인합니다. WSL이 종료된 동안에는 실행되지 않습니다.
+
+`python -B -m parking_fee_mail --dry-run`을 실행하면 메일 없이 대상을 확인합니다. `--dry-run`을 빼면 새 유료 전환이 있을 때만 발송합니다.
+
+Gmail 연결 오류가 나면 `python -B -m parking_fee_mail --check-gmail-network`로 두 SMTP 포트의 TLS 연결과 인증 기능을 점검할 수 있습니다. 발송과 설정은 465번으로 보안 연결을 시도한 뒤 연결이 실패하거나 인증 도중 연결이 끊기면 587번의 STARTTLS로 다시 시도합니다.
+
+등록한 계정으로 테스트 메일 한 통만 받으려면 `python -B -m parking_fee_mail --test-mail`을 실행합니다. 이 모드는 실제 주차장 변경 알림 기록을 건드리지 않습니다.
