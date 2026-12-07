@@ -57,11 +57,28 @@
     input:not([type=hidden]), select { width: 100%; height: 48px; border: 1px solid #ceded9; border-radius: 8px; padding: 0 14px; background: #fbfdfc; }
     input::placeholder { color: #9baca8; }
     .fields button { height: 48px; }
+    .fields .location input::placeholder { color: #5a6d66; }
+    .fields :focus-visible { outline-color: #08745f; }
     .primary { color: #fff; background: var(--green); border-color: var(--green); min-width: 130px; }
     .primary:hover { background: #065d4d; }
+    #parking-search-form .primary[aria-disabled="true"] { cursor: wait; background: #eaf6f0; color: #225c51; border-color: #ceded9; }
+    .search-status { margin-top: 10px; color: var(--ink); font-size: 13px; }
+    .search-status:empty { margin-top: 0; }
     .save { white-space: nowrap; }
     .info-line { color: #778c87; font-size: 12px; margin-top: 14px; }
     .message { margin-top: 16px; padding: 12px 16px; border-radius: 8px; color: #225c51; background: #eaf6f0; font-size: 13px; }
+    .search-error { background: #fff4e3; color: #713b13; }
+    .search-error p + p { margin-top: 4px; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .search-error .result-actions, .empty .result-actions { margin-top: 14px; }
+    .empty .result-actions { justify-content: center; }
+    .result-action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: #08745f; font-size: 13px; font-weight: 700; text-decoration: none; }
+    .result-action:hover { background: #edf7f1; }
+    .result-action:focus-visible { outline-color: #08745f; }
+    .result-action[aria-disabled="true"] { cursor: wait; }
+    #parking-empty-result { color: #516a64; }
+    .mobile-results { display: none; }
+    #results-heading, #parking-map-section { scroll-margin-top: 16px; }
     .work-area { display: grid; grid-template-columns: 410px minmax(0, 1fr); min-height: 540px; margin-top: 28px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #fff; }
     .results-panel { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-width: 0; }
     .results-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 19px 22px; border-bottom: 1px solid #ebf1ee; }
@@ -100,14 +117,23 @@
     [data-theme="dark"] header, [data-theme="dark"] .search-box, [data-theme="dark"] .work-area, [data-theme="dark"] button, [data-theme="dark"] .map-note { background: #1a2b28; color: #e6f2ed; border-color: #344b46; }
     [data-theme="dark"] input:not([type=hidden]), [data-theme="dark"] select { background: #101e1c; color: #e6f2ed; border-color: #435a54; }
     [data-theme="dark"] label, [data-theme="dark"] .breadcrumb strong { color: #b9ccc6; }
+    [data-theme="dark"] .fields .location input::placeholder { color: #a3b8b1; }
+    [data-theme="dark"] .fields :focus-visible { outline-color: #86d5a7; }
     [data-theme="dark"] .heading p, [data-theme="dark"] .info-line, [data-theme="dark"] .place small { color: #a3b8b1; }
     [data-theme="dark"] .mode, [data-theme="dark"] .free, [data-theme="dark"] .notice, [data-theme="dark"] .empty-icon { background: #25433a; color: #8ce3c4; }
     [data-theme="dark"] .notice strong { color: #8ce3c4; }
     [data-theme="dark"] .empty strong { color: #dcebe6; }
     [data-theme="dark"] .primary { background: #36b58d; color: #10261f; border-color: #36b58d; }
     [data-theme="dark"] button:hover { background: #29433b; }
+    [data-theme="dark"] .fields .primary:hover { background: #4aca9e; border-color: #4aca9e; }
+    [data-theme="dark"] #parking-search-form .primary[aria-disabled="true"] { background: #25433a; color: #d3f6e4; border-color: #435a54; }
     [data-theme="dark"] .place { border-color: #344b46; }
     [data-theme="dark"] .message { background: #25433a; color: #d3f6e4; }
+    [data-theme="dark"] .search-error { background: #38291d; color: #ffe0b6; }
+    [data-theme="dark"] .result-action { background: #1a2b28; color: #8ce3c4; }
+    [data-theme="dark"] .result-action:hover { background: #29433b; }
+    [data-theme="dark"] .result-action:focus-visible { outline-color: #86d5a7; }
+    [data-theme="dark"] #parking-empty-result { color: #b4cbc1; }
     [data-theme="dark"] .map-shell { background: #21312e; }
     [data-theme="dark"] .leaflet-tile-pane { filter: brightness(.76) saturate(.7); }
     .service-guide { margin-top: 48px; }
@@ -160,22 +186,25 @@
     .service-guide h2 { font-size: 22px; }
     .guide-intro, .guide-note { color: #697e85; margin-top: 8px; }
     .flow-card { margin-top: 20px; padding: 24px; border: 1px solid #d4e6dd; border-radius: 18px; background: #f1f8f4; }
-    .flow-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; list-style: none; padding: 0; margin: 0; }
-    .flow-step { position: relative; min-height: 112px; padding: 17px; border: 1px solid #d6e5df; border-radius: 12px; background: #fff; transition: border-color .2s, background .2s, box-shadow .2s; }
-    .flow-step:not(:last-child)::after { content: '→'; position: absolute; top: 38px; right: -19px; color: #80a99a; font-size: 18px; }
+    .flow-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px; list-style: none; padding: 0; margin: 0; }
+    .flow-step { position: relative; padding: 14px; border: 1px solid #d6e5df; border-radius: 12px; background: #fff; transition: border-color .2s, background .2s, box-shadow .2s; word-break: keep-all; }
+    .flow-step:not(:last-child)::after { content: ''; position: absolute; top: 50%; right: -16px; width: 8px; height: 8px; border: solid #80a99a; border-width: 1px 1px 0 0; transform: translateY(-50%) rotate(45deg); }
     .flow-step.is-active { border-color: #08745f; background: #e5f6ed; box-shadow: 0 0 0 2px #08745f24; }
     .flow-step strong, .code-step strong { display: block; font-size: 15px; }
     .flow-step span, .code-step span { display: block; margin-top: 5px; color: #667f77; font-size: 13px; }
     .flow-controls { display: flex; align-items: center; gap: 8px; margin-top: 22px; }
-    .flow-controls button { min-width: 42px; }
+    .flow-controls button { min-width: 44px; min-height: 44px; }
     .flow-controls button:disabled { opacity: .45; cursor: default; }
     .flow-controls .flow-play { min-width: 92px; color: #fff; background: #08745f; border-color: #08745f; }
     .flow-count { margin-left: 4px; color: #536f66; font-size: 13px; }
-    .flow-description { min-height: 2em; margin-top: 12px; color: #536f66; }
+    .flow-description { margin-top: 14px; color: #405a59; line-height: 1.75; }
+    .flow-description strong { color: var(--ink); }
+    .flow-description p + p { margin-top: 10px; }
     .code-guide { margin-top: 32px; padding-top: 26px; border-top: 1px solid var(--line); }
     .code-guide h3 { font-size: 18px; }
     .code-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
     .code-step { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .code-step span { line-height: 1.7; }
     .guide-note { font-size: 13px; }
     [data-theme="dark"] .flow-card { background: #162a24; border-color: #344b46; }
     [data-theme="dark"] .flow-step, [data-theme="dark"] .code-step { background: #1a2b28; border-color: #435a54; }
@@ -183,23 +212,28 @@
     [data-theme="dark"] .flow-step span, [data-theme="dark"] .code-step span, [data-theme="dark"] .flow-description, [data-theme="dark"] .flow-count, [data-theme="dark"] .guide-intro, [data-theme="dark"] .guide-note { color: #b4cbc1; }
     [data-theme="dark"] .flow-controls .flow-play { color: #10261f; background: #42c5a0; border-color: #42c5a0; }
     @media (prefers-reduced-motion: reduce) { .flow-step { transition: none; } }
+    @media (max-width: 1050px) {
+      .fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fields .location, .fields .primary, .fields .save { grid-column: 1 / -1; }
+      .fields .primary { min-width: 0; }
+    }
     @media (max-width: 760px) {
       .topbar-inner, .header-inner, main { padding-left: 18px; padding-right: 18px; }
       .topbar-inner span:last-child { display: none; }
       .header-inner { padding-top: 14px; padding-bottom: 14px; flex-wrap: wrap; }
       .brand-title { font-size: 16px; }
       .heading { align-items: start; flex-direction: column; gap: 8px; }
-      .search-box { padding: 20px; }
-      .fields { grid-template-columns: 1fr 1fr; }
-      .fields .location { grid-column: 1 / -1; }
-      .fields .primary { min-width: 0; }
-      .fields .save { grid-column: 1 / -1; }
+      .dashboard-head .search-box { padding: 20px; }
+      .fields select { padding-inline: 10px; }
       .work-area { display: flex; flex-direction: column-reverse; }
+      .mobile-results { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 16px; }
+      .mobile-results:not([hidden]) + .work-area { margin-top: 10px; }
       .results-panel { border-right: 0; }
       .map-shell { min-height: 340px; }
       .results-body { max-height: 400px; }
       .flow-steps { grid-template-columns: 1fr 1fr; gap: 12px; }
       .flow-step:not(:last-child)::after { content: none; }
+      .flow-step:last-child { grid-column: 1 / -1; }
       .code-steps { grid-template-columns: 1fr; }
       .flow-card { padding: 16px; }
     }
@@ -224,48 +258,75 @@
     <div class="breadcrumb">홈 &nbsp; / &nbsp; 주차장 검색 &nbsp; / &nbsp; <strong>무료주차장</strong></div>
     {% if alias %}<details class="info-line"><summary>내 계정 ID 보기</summary><code>{{ user_id }}</code></details>{% endif %}
     <div class="heading"><div><span class="eyebrow">PARKING, MADE SIMPLE</span><h1>가까운 곳에서<br><span>편하게 주차하세요.</span></h1><p>목적지 주변 무료 주차장을 검색하고 지도에서 한눈에 확인하세요.</p></div><a class="data-source" href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">데이터 출처 확인 ↗</a></div>
+    {% set current_radius = request.form.get('radius', session.get('search_view', {}).get('radius', 3)|string) %}
+    {% set submitted_location = request.form.get('location', '')|trim %}
+    {% set search_failed = message and results is none and request.form.get('action') == 'search' and submitted_location and submitted_location|length <= 100 and request.form.get('place_type') in place_types %}
     <div class="dashboard-head">
     <section class="search-box">
       <div class="search-heading"><h2>주차장 검색</h2><span class="mode">무료 주차장</span></div>
-      <form method="post" action="{{ url_for('parking_demo.parking') }}">
+      <form id="parking-search-form" method="post" action="{{ url_for('parking_demo.parking') }}">
         <input type="hidden" name="form_token" value="{{ form_token }}">
         <div class="fields">
           <div class="location"><label for="location">지역 또는 주차장명</label><input id="location" name="location" maxlength="100" required placeholder="예: 강남역, 부산 서면, 도로명 주소" value="{{ values[0] }}"></div>
           <div><label for="place-type">주차장 유형</label><select id="place-type" name="place_type">{% for value, label in place_types.items() %}<option value="{{ value }}" {% if value == values[1] %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-          {% set current_radius = request.form.get('radius', session.get('search_view', {}).get('radius', 3)|string) %}<div><label for="radius">검색 반경</label><select id="radius" name="radius"><option value="3" {% if current_radius == '3' %}selected{% endif %}>3km</option><option value="5" {% if current_radius == '5' %}selected{% endif %}>5km</option></select></div>
+          <div><label for="radius">검색 반경</label><select id="radius" name="radius"><option value="3" {% if current_radius == '3' %}selected{% endif %}>3km</option><option value="5" {% if current_radius == '5' %}selected{% endif %}>5km</option></select></div>
           <button class="primary" name="action" value="search">검색하기 →</button>
           {% if alias %}<button class="save" name="action" value="save">기본 설정 저장</button>{% endif %}
         </div>
       </form>
+      <p id="parking-search-status" class="search-status" role="status"></p>
       <p class="info-line">검색 위치를 기준으로 선택한 반경 안의 무료 주차장을 가까운 순으로 표시합니다. 도시는 중심 지점 기준입니다.</p>
-      {% if message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+      {% if search_failed %}
+        <div id="parking-search-failure" class="message search-error">
+          <p role="alert"><strong>{{ message }}</strong></p>
+          <p>입력한 검색 조건은 그대로 남아 있어요. 잠시 뒤 다시 시도하거나 주소를 바꿔 검색해 보세요.</p>
+          <div class="result-actions"><button id="parking-search-retry" class="result-action" type="submit" form="parking-search-form" name="action" value="search">다시 시도</button></div>
+        </div>
+      {% elif message %}<p class="message" role="status">{{ message }}</p>{% endif %}
     </section>
-    <aside class="at-a-glance" aria-label="검색 범위 안내"><small>내 목적지 주변</small><div><strong>3–5 km</strong><p>직선거리 안의 무료 주차장<br>현장 상황은 다를 수 있어요.</p></div></aside>
+    <aside class="at-a-glance" aria-label="검색 범위 안내"><small>내 목적지 주변</small><div><strong>3–5 km</strong><p>직선거리 안의 무료 주차장<br>운영시간과 현장 요금은 방문 전에 확인하세요.</p></div></aside>
+    </div>
+    <div id="mobile-results" class="mobile-results"{% if results is none %} hidden{% endif %}>
+      <strong id="mobile-result-count" role="status">{% if results is not none %}검색 결과 {{ results|length }}곳{% endif %}</strong>
+      <nav id="mobile-result-links" class="result-actions" aria-label="검색 결과 이동"{% if not results %} hidden{% endif %}>
+        <a class="result-action" href="#results-heading">목록 보기</a>
+        <a class="result-action" href="#parking-map-section">지도 보기</a>
+      </nav>
+      <a id="mobile-empty-link" class="result-action" href="#parking-empty-result"{% if results is none or results %} hidden{% endif %}>다음 검색 방법 보기</a>
     </div>
     <div class="work-area">
       <section class="results-panel" aria-labelledby="results-heading">
-        <div class="results-title"><h2 id="results-heading">검색 결과</h2><span id="result-count">{% if results is not none %}{{ results|length }}곳{% endif %}</span></div>
+        <div class="results-title"><h2 id="results-heading" tabindex="-1">검색 결과</h2><span id="result-count">{% if results is not none %}{{ results|length }}곳{% endif %}</span></div>
         {% if not alias %}<div class="notice"><strong>미리보기</strong> · 가까운 5곳을 표시합니다. 로그인하면 주변 결과를 모두 볼 수 있어요.</div>{% endif %}
         <div class="results-body" id="results-body">
         {% if results %}
           <ul class="places">{% for place in results %}
             <li><button type="button" class="place" {% if place.lat is not none %}data-marker="{{ loop.index0 }}"{% else %}disabled{% endif %}>
-              <span class="place-heading"><strong>{{ loop.index }}. {{ place.name }}</strong><span class="free">무료</span></span>
+              <span class="place-heading"><strong>{{ loop.index }}. {{ place.name }}</strong><span class="free">무료로 등록</span></span>
               <small>{{ place.area }}</small>
-              <small>{{ place_types.get(place.place_type, '기타') }} · {{ place.distance_km }}km{% if place.spaces %} · {{ place.spaces }}면{% endif %}{% if place.reference_date %} · 기준일 {{ place.reference_date }}{% else %} · 기준일 정보 없음{% endif %}{% if place.weekday_start and place.weekday_end %} · 평일 {{ place.weekday_start }}–{{ place.weekday_end }}{% endif %}{% if place.provider %} · 제공 {{ place.provider }}{% endif %}</small>
+              <small>{{ place_types.get(place.place_type, '기타') }} · {{ place.distance_km }}km{% if place.spaces %} · {{ place.spaces }}면{% endif %}{% if place.reference_date %} · 기준일 {{ place.reference_date }}{% else %} · 기준일 정보 없음{% endif %}{% if place.weekday_start and place.weekday_end %} · 평일 운영 {{ place.weekday_start }}–{{ place.weekday_end }}{% endif %}{% if place.provider %} · 제공 {{ place.provider }}{% endif %}</small>
             </button>
             {% if alias and place.lat is not none and place.lon is not none %}<button type="button" class="favorite-action" data-favorite-token="{{ favorite_token(place) }}" data-favorite-key="{{ favorite_key(place) }}">☆ 즐겨찾기 추가</button>{% endif %}
             {% if place.lat is not none and place.lon is not none %}<a class="favorite-action" target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/link/to/{{ place.name | urlencode }},{{ place.lat }},{{ place.lon }}">길찾기 ↗</a>{% endif %}
             </li>
           {% endfor %}</ul>
-        {% elif results is not none %}
-          <div class="empty"><div class="empty-icon">P</div><strong>검색 결과가 없습니다</strong>다른 지역이나 주차장명으로 검색해 보세요.</div>
-        {% else %}
+        {% elif search_failed %}
+          <div class="empty"><div class="empty-icon" aria-hidden="true">P</div><strong>검색 결과를 불러오지 못했어요</strong><a href="#parking-search-failure">다시 시도하기</a></div>
+        {% elif results is none %}
           <div class="empty"><div class="empty-icon">P</div><strong>주차장을 검색해 보세요</strong>{{ "다시 검색하면 결과가 이곳에 표시됩니다." if message else "지역이나 주소를 입력하면 주변 주차장을 찾을 수 있어요." }}</div>
         {% endif %}
         </div>
+        <div id="parking-empty-result" class="empty" tabindex="-1"{% if results is none or results %} hidden{% endif %}>
+          <div class="empty-icon" aria-hidden="true">P</div><strong>검색 결과가 없습니다</strong>
+          <p id="parking-empty-three"{% if current_radius != '3' %} hidden{% endif %}>3km 안에 조건에 맞는 무료 주차장이 없어요. 5km까지 범위를 넓혀 보세요.</p>
+          <p id="parking-empty-five"{% if current_radius == '3' %} hidden{% endif %}>5km 안에 조건에 맞는 무료 주차장이 없어요. 다른 지역이나 주차장 유형으로 검색해 보세요.</p>
+          <div class="result-actions">
+            <a id="parking-widen-results" class="result-action" href="#radius"{% if current_radius != '3' %} hidden{% endif %}>5km로 넓히기</a>
+            <a class="result-action" href="#location">검색 조건 바꾸기</a>
+          </div>
+        </div>
       </section>
-      <section class="map-shell" aria-label="주차장 지도"><div id="map"></div><p class="map-note" id="map-note">{% if center %}검색 기준: {{ values[0] }} ({{ center[0]|round(5) }}, {{ center[1]|round(5) }}){% else %}지도에서 위치를 확인하세요{% endif %}</p></section>
+      <section id="parking-map-section" class="map-shell" tabindex="-1" aria-label="주차장 지도"><div id="map"></div><p class="map-note" id="map-note">{% if center %}검색 기준: {{ values[0] }} ({{ center[0]|round(5) }}, {{ center[1]|round(5) }}){% else %}지도에서 위치를 확인하세요{% endif %}</p></section>
     </div>
     <section class="favorite-box" aria-labelledby="favorite-heading">
       <h2 id="favorite-heading">★ 내 주차장 즐겨찾기</h2>
@@ -286,37 +347,120 @@
     </section>
     <section class="service-guide" aria-labelledby="service-guide-heading">
       <h2 id="service-guide-heading">무료주차장 찾기는 이렇게 연결돼요</h2>
-      <p class="guide-intro">검색부터 지도 표시까지, 서비스가 동작하는 순서를 살펴보세요.</p>
+      <p class="guide-intro">처음 접속하면 브라우저가 Flask 서버에 첫 화면을 요청해요. 이번에는 예를 들어 ‘과천시’, ‘전체’, ‘5km’를 선택하고 검색했을 때 요청이 어디를 거쳐 돌아오는지 살펴볼게요.</p>
       <div class="flow-card">
         <ol class="flow-steps" aria-label="주차장 검색 과정">
-          <li class="flow-step is-active" aria-current="step"><strong>브라우저</strong><span>지역 검색 요청</span></li>
-          <li class="flow-step"><strong>Flask 서버</strong><span>위치와 주차장 조회</span></li>
-          <li class="flow-step"><strong>외부 데이터</strong><span>위치·무료 주차장 정보</span></li>
-          <li class="flow-step"><strong>검색 결과</strong><span>3km 이내 지도와 목록</span></li>
+          <li class="flow-step is-active" aria-current="step"><strong>1. 브라우저</strong><span>검색 조건 전송</span></li>
+          <li class="flow-step"><strong>2. Flask 서버</strong><span>요청 접수와 확인</span></li>
+          <li class="flow-step"><strong>3. 외부 API</strong><span>위치 좌표와 주차장 정보 응답</span></li>
+          <li class="flow-step"><strong>4. Flask 서버</strong><span>무료 항목과 가까운 곳 선별</span></li>
+          <li class="flow-step"><strong>5. 브라우저</strong><span>결과 목록과 지도 표시</span></li>
         </ol>
         <div class="flow-controls" role="group" aria-label="검색 과정 재생 제어">
-          <button type="button" id="flow-prev" aria-label="이전 단계">‹</button>
+          <button type="button" id="flow-prev" aria-label="이전 단계" disabled>‹</button>
           <button type="button" id="flow-play" class="flow-play">재생</button>
           <button type="button" id="flow-next" aria-label="다음 단계">›</button>
-          <span id="flow-count" class="flow-count">1 / 4</span>
+          <span id="flow-count" class="flow-count">1 / 5</span>
         </div>
-        <p id="flow-description" class="flow-description" aria-live="polite">브라우저에서 검색할 지역과 주차장 유형을 선택해요.</p>
+        <div class="flow-description" aria-live="polite" aria-atomic="true">
+          <p data-flow-detail><strong>프론트엔드가 검색 조건을 보냅니다.</strong> 프론트엔드는 브라우저에서 보는 화면과 버튼, 입력창이에요. 검색 버튼을 누르면 브라우저가 지역·주차장 유형·반경을 <code>POST /</code> 요청에 담아 Flask로 보냅니다. <code>POST</code>는 입력한 값을 서버로 보내는 HTTP 요청 방식이에요.</p>
+          <p data-flow-detail><strong>백엔드가 요청을 받습니다.</strong> Flask는 서버에서 실행되는 Python 웹 앱이에요. 검색 위치, 유형, 반경이 유효한지 확인하고, 연속 요청이 너무 많으면 잠시 제한합니다. 정상 요청이면 검색 위치와 주차장 정보를 받을 준비를 해요.</p>
+          <p data-flow-detail><strong>서버가 두 종류의 외부 데이터를 조회합니다.</strong> 먼저 Nominatim에 지역명을 보내 지도에서 쓸 위도·경도를 받고, 유효한 위치를 얻지 못하면 Photon을 시도합니다. 이어서 공공데이터포털에 무료 주차장 정보를 요청해 이름·주소·요금·좌표·데이터 기준일 등의 정보를 받습니다.</p>
+          <p data-flow-detail><strong>서버가 검색 조건에 맞는 곳을 고릅니다.</strong> 공공데이터에서 요금이 ‘무료’로 표시된 항목과 선택한 주차장 유형을 확인합니다. 좌표가 있는 주차장까지의 직선거리를 계산하고, 선택한 3km 또는 5km 안의 결과를 가까운 순으로 정렬해요. 로그아웃 상태에서는 가까운 결과를 최대 5곳 보여줍니다.</p>
+          <p data-flow-detail><strong>응답을 받은 브라우저가 목록과 지도를 그립니다.</strong> Flask는 Jinja로 주차장 정보가 담긴 HTML을 만들어 돌려보냅니다. 브라우저는 목록을 표시하고 JavaScript로 각 주차장 좌표에 핀을 찍습니다. 목록에서 주차장을 누르면 해당 위치로 지도가 이동해요.</p>
+        </div>
       </div>
-      <p class="guide-note">위치는 OpenStreetMap Nominatim에서, 주차장 정보는 공공데이터포털에서 가져옵니다. 로그인과 설정 저장은 Supabase를 이용해요.</p>
       <div class="code-guide">
-        <h3>코드가 앱에 반영되는 과정</h3>
+        <h3>지도, 계정, 서버가 맡는 일</h3>
+        <div class="code-steps">
+          <div class="code-step"><strong>지도 바탕과 주차장 표시</strong><span>지도 바탕은 브라우저가 지도 서비스에서 받아요. 카카오 지도 키가 설정되어 있으면 카카오 지도를 사용하고, 키가 없으면 Leaflet으로 OpenStreetMap을 보여줘요. 지도 위 주차장 표시는 Flask가 돌려준 좌표를 사용합니다.</span></div>
+          <div class="code-step"><strong>로그인과 즐겨찾기</strong><span>브라우저에서 로그인하거나 즐겨찾기를 누르면 Flask가 요청을 받아 Supabase에 전달해요. Supabase는 계정을 인증하고 로그인 사용자의 검색 설정과 즐겨찾기를 저장합니다.</span></div>
+          <div class="code-step"><strong>서버가 실행되는 곳</strong><span>로컬 미리보기에서는 내 컴퓨터의 Flask 서버가 응답해요. 배포한 사이트를 열면 브라우저 요청은 해당 사이트의 주소에 연결된 서버로 갑니다.</span></div>
+        </div>
+      </div>
+      <details class="code-guide">
+        <summary>코드가 앱에 반영되는 과정</summary>
         <div class="code-steps">
           <div class="code-step"><strong>로컬 코드 수정</strong><span>화면과 Flask 서버 코드를 수정합니다.</span></div>
           <div class="code-step"><strong>실행과 확인</strong><span>로컬에서 앱을 실행하고 변경 사항을 확인합니다.</span></div>
           <div class="code-step"><strong>변경 사항 보관</strong><span>필요할 때 Git으로 기록하고 원격 저장소에 반영합니다.</span></div>
         </div>
-        <p class="guide-note">현재 구성은 로컬 실행용입니다. Supabase 데이터베이스 구조 변경은 별도로 적용해야 합니다.</p>
-      </div>
+      </details>
     </section>
   </main>
   <footer>출처: 지방자치단체, <a href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">전국주차장정보표준데이터</a> (공공데이터포털). 원본에서 무료 항목을 추려 표시합니다.</footer>
 </div>
 <script>
+  (function () {
+    const form = document.getElementById('parking-search-form');
+    const button = form.querySelector('button[value="search"]');
+    const status = document.getElementById('parking-search-status');
+    const idleLabel = button.textContent;
+    const retry = document.getElementById('parking-search-retry');
+    const retryLabel = retry ? retry.textContent : '';
+    const radius = document.getElementById('radius');
+    const widen = document.getElementById('parking-widen-results');
+    const widenLabel = widen.textContent;
+
+    form.addEventListener('submit', function (event) {
+      if (button.hasAttribute('aria-disabled')) {
+        event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented || (event.submitter !== button && (!retry || event.submitter !== retry))) return;
+
+      // Keep the native submitter enabled so its action=search is sent with the form.
+      button.setAttribute('aria-disabled', 'true');
+      button.textContent = '검색 중…';
+      if (retry) {
+        retry.setAttribute('aria-disabled', 'true');
+        retry.textContent = '검색 중…';
+      }
+      widen.setAttribute('aria-disabled', 'true');
+      if (radius.value === '5') widen.textContent = '5km로 검색 중…';
+      status.textContent = '주차장 정보를 불러오고 있어요.';
+    });
+
+    widen.addEventListener('click', function (event) {
+      if (button.hasAttribute('aria-disabled')) {
+        event.preventDefault();
+        return;
+      }
+      if (typeof form.requestSubmit !== 'function') return;
+      event.preventDefault();
+      radius.value = '5';
+      form.requestSubmit(button);
+    });
+
+    window.addEventListener('pageshow', function () {
+      button.removeAttribute('aria-disabled');
+      button.textContent = idleLabel;
+      if (retry) {
+        retry.removeAttribute('aria-disabled');
+        retry.textContent = retryLabel;
+      }
+      widen.removeAttribute('aria-disabled');
+      widen.textContent = widenLabel;
+      status.textContent = '';
+    });
+
+    window.addEventListener('parking:search', function (event) {
+      const view = event.detail;
+      const count = (view.places || []).length;
+      const hasResults = count > 0;
+      const offerWiderRadius = String(view.radius || 3) === '3';
+      const failure = document.getElementById('parking-search-failure');
+      if (failure) failure.hidden = true;
+      document.getElementById('mobile-results').hidden = false;
+      document.getElementById('mobile-result-count').textContent = '검색 결과 ' + count + '곳';
+      document.getElementById('mobile-result-links').hidden = !hasResults;
+      document.getElementById('mobile-empty-link').hidden = hasResults;
+      document.getElementById('parking-empty-result').hidden = hasResults;
+      document.getElementById('parking-empty-three').hidden = !offerWiderRadius;
+      document.getElementById('parking-empty-five').hidden = offerWiderRadius;
+      widen.hidden = !offerWiderRadius;
+    });
+  })();
   (() => {
     const list = document.getElementById('favorite-list');
     if (!list) return;
@@ -424,17 +568,11 @@
   })();
   (() => {
     const steps = Array.from(document.querySelectorAll('.flow-step'));
-    const descriptions = [
-      '브라우저에서 검색할 지역과 주차장 유형을 선택해요.',
-      'Flask 서버가 검색 요청을 받아 위치와 주차장 정보를 조회해요.',
-      'Nominatim에서 좌표를, 공공데이터포털에서 무료 주차장 정보를 가져와요.',
-      '서버가 3km 이내 주차장을 거리순으로 골라 지도와 목록에 보여줘요.'
-    ];
+    const descriptions = Array.from(document.querySelectorAll('[data-flow-detail]'));
     const previous = document.getElementById('flow-prev');
     const next = document.getElementById('flow-next');
     const play = document.getElementById('flow-play');
     const count = document.getElementById('flow-count');
-    const description = document.getElementById('flow-description');
     let current = 0;
     let timer = null;
     function render() {
@@ -446,7 +584,7 @@
       previous.disabled = current === 0;
       next.disabled = current === steps.length - 1;
       count.textContent = `${current + 1} / ${steps.length}`;
-      description.textContent = descriptions[current];
+      descriptions.forEach((detail, index) => { detail.hidden = index !== current; });
       play.textContent = timer ? '일시 정지' : current === steps.length - 1 ? '다시 재생' : '재생';
     }
     function stop() { clearInterval(timer); timer = null; }
@@ -459,7 +597,7 @@
         current += 1;
         if (current === steps.length - 1) stop();
         render();
-      }, 1800);
+      }, 6500);
       render();
     });
     window.addEventListener('parking:operation', (event) => {
@@ -595,12 +733,7 @@
       document.getElementById('place-type').value = view.place_type;
       document.getElementById('result-count').textContent = `${places.length}곳`;
       body.replaceChildren();
-      if (!places.length) {
-        const empty = document.createElement('div'); empty.className = 'empty';
-        const icon = document.createElement('div'); icon.className = 'empty-icon'; icon.textContent = 'P';
-        const title = document.createElement('strong'); title.textContent = '검색 결과가 없습니다';
-        empty.append(icon, title, document.createTextNode('다른 지역이나 주차장명으로 검색해 보세요.')); body.appendChild(empty);
-      } else {
+      if (places.length) {
         const list = document.createElement('ul'); list.className = 'places';
         places.forEach((place, index) => {
           const item = document.createElement('li');
@@ -608,11 +741,11 @@
           if (place.lat != null && place.lon != null) button.dataset.marker = String(index); else button.disabled = true;
           const heading = document.createElement('span'); heading.className = 'place-heading';
           const name = document.createElement('strong'); name.textContent = `${index + 1}. ${place.name}`;
-          const free = document.createElement('span'); free.className = 'free'; free.textContent = '무료'; heading.append(name, free);
+          const free = document.createElement('span'); free.className = 'free'; free.textContent = '무료로 등록'; heading.append(name, free);
           const address = document.createElement('small'); address.textContent = place.area;
           const detail = document.createElement('small');
           const types = {all: '전체', off_street: '노외 주차장', on_street: '노상 주차장'};
-          detail.textContent = `${types[place.place_type] || '기타'} · ${place.distance_km}km` + (place.spaces ? ` · ${place.spaces}면` : '') + (place.reference_date ? ` · 기준일 ${place.reference_date}` : ' · 기준일 정보 없음') + (place.weekday_start && place.weekday_end ? ` · 평일 ${place.weekday_start}–${place.weekday_end}` : '') + (place.provider ? ` · 제공 ${place.provider}` : '');
+          detail.textContent = `${types[place.place_type] || '기타'} · ${place.distance_km}km` + (place.spaces ? ` · ${place.spaces}면` : '') + (place.reference_date ? ` · 기준일 ${place.reference_date}` : ' · 기준일 정보 없음') + (place.weekday_start && place.weekday_end ? ` · 평일 운영 ${place.weekday_start}–${place.weekday_end}` : '') + (place.provider ? ` · 제공 ${place.provider}` : '');
           button.append(heading, address, detail); item.appendChild(button);
           if (place.favorite_token) {
             const favorite = document.createElement('button'); favorite.type = 'button'; favorite.className = 'favorite-action';
