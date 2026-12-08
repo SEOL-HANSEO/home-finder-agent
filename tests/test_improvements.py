@@ -1032,13 +1032,153 @@ class JointReviewImprovementTests(unittest.TestCase):
             with self.assertRaises(parking_fee_mail.MailConfigError):
                 parking_fee_mail.authenticate_gmail(Address(addr_spec="sender@예시.test"), "pw")
 
-        # 5) Report review allows "활동 최대 100건" limit wording while still rejecting "한도 내에서 99건" and wrong counts
-        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1}
-        demo_mod.review_report_claims("활동 최대 100건, 보안 기록 50건을 사용합니다. 활동 4건, 검색 성공 2건, 실패 1건.", stats)
+        # 5) Report review allows limit wording while rejecting wrong counts in 건/회 and security_reports
+        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1, "security_reports": 0}
+        demo_mod.review_report_claims("활동 최대 100건, 보안 기록 50건을 사용합니다. 활동 4건, 검색 성공 2회, 실패 1회, 보안 분석 0건.", stats)
+        demo_mod.review_report_claims("보안 분석 중 높음 1건이 포함됐습니다.", {**stats, "security_reports": 3})
         with self.assertRaises(demo_mod.ReportReviewError):
             demo_mod.review_report_claims("활동 최대 100건 기준 활동 9건입니다.", stats)
         with self.assertRaises(demo_mod.ReportReviewError):
             demo_mod.review_report_claims("활동 기록은 한도 내에서 99건입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("검색 성공은 999회입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 분석 999건이 탐지됐습니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 분석 999건을 사용했습니다.", {**stats, "security_reports": 3})
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 기록 총 50건을 사용했습니다.", {**stats, "security_reports": 3})
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 기록 50회를 사용했습니다.", {**stats, "security_reports": 3})
+
+        # 6) Demo chatbot honors "체험 종료" / "테스트 종료" but does NOT exit on how-to questions
+        exit_client = self.app.test_client()
+        exit_client.get("/")
+        with exit_client.session_transaction() as sess:
+            tok = sess["parking_form_token"]
+        exit_client.post("/demo/mode", data={"form_token": tok, "action": "start"})
+        with exit_client.session_transaction() as sess:
+            tok_demo = sess["parking_form_token"]
+            self.assertTrue(sess.get("demo_mode"))
+        q_ex = exit_client.post("/assistant", data={"message": "테스트 종료 방법 알려줘", "form_token": tok_demo})
+        self.assertEqual(q_ex.status_code, 200)
+        self.assertFalse(q_ex.json.get("navigate"))
+        with exit_client.session_transaction() as sess:
+            self.assertTrue(sess.get("demo_mode"))
+        ex = exit_client.post("/assistant", data={"message": "체험 종료", "form_token": tok_demo})
+        self.assertEqual(ex.status_code, 200)
+        self.assertIn("테스트 모드를 종료했어요.", ex.json["message"])
+        self.assertTrue(ex.json.get("navigate"))
+        with exit_client.session_transaction() as sess:
+            self.assertFalse(sess.get("demo_mode"))
+
+        # 7) Login persists CSRF form_token immediately upon rotation so concurrent first tabs share the same token
+        login_client = self.app.test_client()
+        login_client.get("/account/login")
+        with login_client.session_transaction() as sess:
+            login_csrf = sess["parking_form_token"]
+        with (
+            patch("parking_demo.store.call", return_value={"access_token": "tok-new", "refresh_token": "ref-new"}),
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.record"),
+        ):
+            lr = login_client.post("/account/login", data={"form_token": login_csrf, "username": "a@example.test", "password": "password123"})
+            self.assertEqual(lr.status_code, 303)
+        with login_client.session_transaction() as sess:
+            self.assertTrue(sess.get("parking_form_token"))
+            self.assertNotEqual(sess["parking_form_token"], login_csrf)
+
+        # 8) Concurrent /admin dashboard loads with stale report only invoke Gemini report generation once
+        import threading as _threading
+        entered = _threading.Event()
+        release = _threading.Event()
+        runs_store = []
+        gen_calls = []
+
+        def fake_admin_report(_stats):
+            gen_calls.append(1)
+            entered.set()
+            release.wait(timeout=2)
+            return "활동 1건, 검색 성공 1건, 검색 실패 0건, 보안 분석 0건."
+
+        def fake_store_call(path, method="GET", **kwargs):
+            if "parking_ai_report_runs" in path and method == "POST":
+                row = {**kwargs["body"], "created_at": "2099-01-01T00:00:00+00:00"}
+                runs_store.append(row)
+                return [row]
+            if "parking_ai_report_runs" in path:
+                return list(runs_store[-1:])
+            if "parking_audit" in path:
+                return [{"id": 1, "action": "search", "outcome": "success", "created_at": "2026-12-08T00:00:00+00:00"}]
+            return []
+
+        results_admin = []
+
+        def load_admin():
+            tc = self.app.test_client()
+            with tc.session_transaction() as s:
+                s["access_token"] = "admin-tok"
+                s["parking_form_token"] = "tok"
+            results_admin.append(tc.get("/admin").status_code)
+
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=True),
+            patch("parking_demo.store.is_owner", return_value=False),
+            patch("parking_demo.store.call", side_effect=fake_store_call),
+            patch("parking_demo.security_agent.analyze", return_value=[]),
+            patch("parking_demo.ai_assistant.configured", return_value=True),
+            patch("parking_demo.consume_ai_quota", return_value=99) as quota_mock,
+            patch("parking_demo.ai_assistant.admin_report", side_effect=fake_admin_report),
+        ):
+            t1 = _threading.Thread(target=load_admin)
+            t2 = _threading.Thread(target=load_admin)
+            t1.start()
+            self.assertTrue(entered.wait(timeout=2))
+            t2.start()
+            release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+            self.assertEqual(results_admin, [200, 200])
+            self.assertEqual(len(gen_calls), 1)
+            self.assertEqual(quota_mock.call_count, 1)
+
+        # 8b) If saving the generated run fails with SupabaseError, a waiting /admin request does NOT double-charge quota
+        demo_mod._report_persist_cooldown.clear()
+        fail_gen_calls = []
+
+        def fail_persist_call(path, method="GET", **kwargs):
+            if "parking_ai_report_runs" in path and method == "POST":
+                raise store.SupabaseError(503)
+            if "parking_audit" in path:
+                return [{"id": 1, "action": "search", "outcome": "success", "created_at": "2026-12-08T00:00:00+00:00"}]
+            return []
+
+        fail_results = []
+
+        def load_admin_fail():
+            tc = self.app.test_client()
+            with tc.session_transaction() as s:
+                s["access_token"] = "admin-tok"
+                s["parking_form_token"] = "tok"
+            fail_results.append(tc.get("/admin").status_code)
+
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=True),
+            patch("parking_demo.store.is_owner", return_value=False),
+            patch("parking_demo.store.call", side_effect=fail_persist_call),
+            patch("parking_demo.security_agent.analyze", return_value=[]),
+            patch("parking_demo.ai_assistant.configured", return_value=True),
+            patch("parking_demo.consume_ai_quota", return_value=99) as quota_mock2,
+            patch("parking_demo.ai_assistant.admin_report", side_effect=lambda _s: (fail_gen_calls.append(1), "활동 1건, 검색 성공 1건, 검색 실패 0건, 보안 분석 0건.")[1]),
+        ):
+            load_admin_fail()
+            load_admin_fail()
+            self.assertEqual(fail_results, [503, 503])
+            self.assertEqual(len(fail_gen_calls), 1)
+            self.assertEqual(quota_mock2.call_count, 1)
+        demo_mod._report_persist_cooldown.clear()
 
     def test_presentation_public_pitch_and_admin_only_broadcast_remote(self):
         # 1) Public /pitch, allowlisted images, and /presentation/status work without login; unknown image is 404
@@ -1097,6 +1237,11 @@ class JointReviewImprovementTests(unittest.TestCase):
         guest_pitch = self.app.test_client().get("/pitch").data.decode("utf-8")
         self.assertIn('"isAdmin": false', guest_pitch)
         self.assertIn('"csrfToken": ""', guest_pitch)
+        self.assertIn('id="viewer-prev-btn"', guest_pitch)
+        self.assertIn("controlChain", guest_pitch)
+        self.assertIn("key !== localKey", guest_pitch)
+        self.assertIn("let wasBroadcastActive = fromLiveRedirect;", guest_pitch)
+        self.assertIn(".live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }", guest_pitch)
 
 
 if __name__ == "__main__":

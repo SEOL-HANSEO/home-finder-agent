@@ -403,12 +403,17 @@
   if (!box || !form || !badge) return;
   const actionBtns = Array.from(form.querySelectorAll('[data-remote-action]'));
   const slideBtns = Array.from(form.querySelectorAll('[data-goto-slide]'));
+  let remoteEpoch = 0;
+  let latestPollId = 0;
+  let remoteInFlight = 0;
   const applyState = (st) => {
     box.classList.toggle('is-live', Boolean(st.active));
     badge.textContent = st.active ? `🔴 발표 모드 ON · ${st.slide + 1} / ${st.total_slides}장` : '일반 모드 (대기 중)';
     slideBtns.forEach((btn) => btn.classList.toggle('is-current', Number(btn.dataset.gotoSlide) === st.slide));
   };
   const sendControl = async (action, slide) => {
+    remoteInFlight += 1;
+    const myEpoch = ++remoteEpoch;
     const body = new FormData();
     const tokenInput = form.querySelector('input[name="form_token"]');
     body.set('form_token', tokenInput ? tokenInput.value : '');
@@ -419,10 +424,12 @@
       const res = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } });
       if (res.ok) {
         const st = await res.json();
-        applyState(st);
-        if (msgEl) {
-          msgEl.style.color = 'var(--green)';
-          msgEl.textContent = st.active ? `✅ 발표 모드 켜짐 (${st.slide + 1} / ${st.total_slides}장) · 홈페이지 방문자들이 발표 화면으로 이동합니다.` : '⏹ 발표 모드를 껐습니다. 방문자들이 홈페이지로 복귀합니다.';
+        if (myEpoch === remoteEpoch) {
+          applyState(st);
+          if (msgEl) {
+            msgEl.style.color = 'var(--green)';
+            msgEl.textContent = st.active ? `✅ 발표 모드 켜짐 (${st.slide + 1} / ${st.total_slides}장) · 홈페이지 방문자들이 발표 화면으로 이동합니다.` : '⏹ 발표 모드를 껐습니다. 방문자들이 홈페이지로 복귀합니다.';
+          }
         }
       } else {
         const err = await res.json().catch(() => null);
@@ -433,10 +440,27 @@
       }
     } catch (_) {
       if (msgEl) { msgEl.style.color = '#b9382c'; msgEl.textContent = '❌ 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.'; }
+    } finally {
+      remoteInFlight = Math.max(0, remoteInFlight - 1);
     }
   };
   form.addEventListener('submit', (e) => e.preventDefault());
   actionBtns.forEach((btn) => btn.addEventListener('click', () => sendControl(btn.dataset.remoteAction)));
   slideBtns.forEach((btn) => btn.addEventListener('click', () => sendControl('goto', btn.dataset.gotoSlide)));
+  const syncRemote = async () => {
+    if (document.hidden || remoteInFlight > 0) return;
+    const myEpoch = remoteEpoch;
+    const myPollId = ++latestPollId;
+    try {
+      const res = await fetch('{{ url_for("parking_demo.presentation_status") }}', { cache: 'no-store' });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (remoteInFlight === 0 && myEpoch === remoteEpoch && myPollId === latestPollId) {
+        applyState(st);
+      }
+    } catch (_) {}
+  };
+  setInterval(syncRemote, 2000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRemote(); });
 })();
 </script>{% endif %}{% include '_chat_widget.html' %}</body></html>
