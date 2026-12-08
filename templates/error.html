@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title }} · 무료주차장 찾기</title>
+  <script>
+    try {
+      document.documentElement.dataset.theme = localStorage.getItem('parking-theme') === 'dark' ? 'dark' : 'light';
+    } catch (_) {}
+  </script>
+  <style>
+    :root { color-scheme: light; --page: #f0f8f4; --surface: #fff; --ink: #102c20; --muted: #465e52; --line: #cde0d5; --accent: #05654c; --button-ink: #fff; }
+    [data-theme="dark"] { color-scheme: dark; --page: #0c1914; --surface: #14241c; --ink: #eaf9f0; --muted: #b1cbbd; --line: #345144; --accent: #6ee7b7; --button-ink: #052017; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: var(--page); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
+    main { width: min(100%, 32rem); padding: clamp(20px, 6vw, 40px); border: 1px solid var(--line); border-radius: 20px; background: var(--surface); word-break: keep-all; overflow-wrap: anywhere; }
+    h1 { margin: 6px 0 12px; font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.3; }
+    p { margin: 0; color: var(--muted); }
+    nav { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+    a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); text-decoration: none; font-weight: 700; }
+    a.primary { background: var(--accent); color: var(--button-ink); border-color: var(--accent); }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  </style>
+</head>
+<body>
+  <main>
+    <p>무료주차장 찾기 · {{ status }}</p>
+    <h1>{{ title }}</h1>
+    <p>{{ message }}</p>
+    <nav aria-label="돌아가기">
+      {% if status == 401 %}
+        <a class="primary" href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a>
+      {% endif %}
+      <a{% if status != 401 %} class="primary"{% endif %} href="{{ url_for('parking_demo.parking') }}">홈으로 돌아가기</a>
+    </nav>
+  </main>
+</body>
+</html>

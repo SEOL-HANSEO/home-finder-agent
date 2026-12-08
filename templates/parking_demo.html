@@ -556,6 +556,19 @@
 
     .search-status { margin-top: 10px; color: var(--accent-soft-ink); font-size: 13px; font-weight: 600; }
     .search-status:empty { margin-top: 0; }
+    .search-status.is-loading { display: flex; align-items: center; gap: 8px; }
+    .search-status.is-loading::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--line-strong);
+      border-top-color: currentColor;
+      border-radius: 50%;
+      animation: parking-search-spin 0.8s linear infinite;
+    }
+    @keyframes parking-search-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .search-status.is-loading::before { animation: none; } }
     .info-line { color: var(--muted); font-size: 12.5px; margin-top: 12px; line-height: 1.55; }
     .message {
       margin-top: 16px;
@@ -674,7 +687,7 @@
 
     /* Mobile Jump Bar */
     .mobile-results { display: none; }
-    #results-heading, #parking-map-section { scroll-margin-top: 90px; }
+    #mobile-results, #results-heading, #parking-map-section { scroll-margin-top: 90px; }
 
     /* Split Workspace: Results + Map */
     .work-area {
@@ -1592,7 +1605,7 @@
           </div>
         </form>
         <div class="quick-picks" aria-label="인기 검색 지역">
-          <span class="quick-picks-label">빠른 입력</span>
+          <span class="quick-picks-label">바로 검색</span>
           <button type="button" class="quick-chip" data-quick-location="과천시">과천시</button>
           <button type="button" class="quick-chip" data-quick-location="강남역">강남역</button>
           <button type="button" class="quick-chip" data-quick-location="서울역">서울역</button>
@@ -1823,8 +1836,9 @@
 
     document.querySelectorAll('[data-quick-location]').forEach(function (chip) {
       chip.addEventListener('click', function () {
+        if (button.hasAttribute('aria-disabled')) return;
         locationInput.value = chip.dataset.quickLocation;
-        locationInput.focus();
+        form.requestSubmit(button);
       });
     });
 
@@ -1844,7 +1858,8 @@
       }
       widen.setAttribute('aria-disabled', 'true');
       if (radius.value === '5') widen.textContent = '5km로 검색 중…';
-      status.textContent = '주차장 정보를 불러오고 있어요.';
+      status.classList.add('is-loading');
+      status.textContent = '공공데이터에서 주변 무료 주차장을 찾고 있어요… 최초 조회는 20~30초 걸릴 수 있어요.';
     });
 
     widen.addEventListener('click', function (event) {
@@ -1858,7 +1873,7 @@
       form.requestSubmit(button);
     });
 
-    window.addEventListener('pageshow', function () {
+    window.addEventListener('pageshow', function (event) {
       button.removeAttribute('aria-disabled');
       button.textContent = idleLabel;
       if (retry) {
@@ -1867,7 +1882,14 @@
       }
       widen.removeAttribute('aria-disabled');
       widen.textContent = widenLabel;
+      status.classList.remove('is-loading');
       status.textContent = '';
+      {% if results is not none %}
+      if (!event.persisted && !window.location.hash && window.matchMedia('(max-width: 760px)').matches) {
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+        document.getElementById('mobile-results').scrollIntoView({behavior, block: 'start'});
+      }
+      {% endif %}
     });
 
     window.addEventListener('parking:search', function (event) {
