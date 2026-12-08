@@ -1576,7 +1576,7 @@
 <div id="screen">
   <div class="topbar">
     <div class="topbar-inner">
-      <span class="topbar-status"><span class="live-dot" aria-hidden="true"></span>지역별 무료 주차장 실시간 안내</span>
+      <span class="topbar-status"><span class="live-dot" aria-hidden="true"></span>지역별 무료 공공주차장 검색 안내</span>
       <span>공공데이터포털 표준데이터 기반 검색 서비스</span>
     </div>
   </div>
@@ -2606,7 +2606,7 @@
         } catch (_) {}
       };
       pollPresentation();
-      setInterval(pollPresentation, 2500);
+      setInterval(pollPresentation, 4000);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPresentation(); });
     }
   });
