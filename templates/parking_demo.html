@@ -2605,7 +2605,7 @@
         } catch (_) {}
       };
       pollPresentation();
-      setInterval(pollPresentation, 2500);
+      setInterval(pollPresentation, 1200);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPresentation(); });
     }
   });

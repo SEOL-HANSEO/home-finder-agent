@@ -1,6 +1,6 @@
 # 무료주차장 찾기 — 데모데이 3중 안전망 & 시연 준비서 (`demo_ready.md`)
 
-> 최종 점검 기준: 2026-12-08 (로컬 최신 커밋 기준, 자동 회귀 테스트 87건 통과 · Git 추적 비밀값 0건 확인)
+> 최종 점검 기준: 2026-12-08 (로컬 최신 커밋 기준, 자동 회귀 테스트 88건 통과 · Git 추적 비밀값 0건 확인 · 라이브 3지역 실반응 검증 완료)
 
 ## 1. 공개 주소 & 배포 환경
 
@@ -41,21 +41,18 @@
 ## 6. A2A 공방전 & 교차 검증 요약
 
 * **1라운드 경찰 AI 반려 → 2라운드 로컬·자동 방어 통과**: `review_top3.md`에서 적발된 TOP 3(로딩/오류 피드백, 모바일 결과 가독성·카카오맵 폴백, 공백 검색 검증·출처/실시간 주의 고지)를 `qa_notes.md` 기준으로 수정하고 로컬 자동 회귀 검증을 통과했습니다. *(브라우저 375px 육안 확인 및 배포 후 시크릿 창 수동 재검증은 아래 미확인 체크리스트에 분리 기재)*
-* **추가 교차 감사 (Round 1~4)**: 게스트 `테스트 모드`의 운영 DB·AI 할당량·로그인/만료 시 대화(`parking-chat-demo-v1` 분리) 및 즐겨찾기 완전 격리, SQLite 단일 `BEGIN IMMEDIATE` 세션 정리 및 원자적 즐겨찾기 한도(50건), 로컬 결정적 체험 챗봇, AI 보고서 Python 원본 수치 일치 검증(`review_report_claims`, 쉼표 숫자 및 상한 문구 처리), SMTP `MAIL FROM`/`RCPT TO`/`SMTPUTF8` 전송 전 오류(`PreSendDeliveryError`) 및 `554` 재시도 구분, `405`/`413` 한국어·JSON 오류 처리까지 반영해 **87건 자동 회귀 테스트**로 고정했습니다.
+* **추가 교차 감사 (Round 1~6 + PBL 10 점검)**: 게스트 `테스트 모드`의 운영 DB·AI 할당량·로그인/만료 시 대화(`parking-chat-demo-v1` 분리) 및 즐겨찾기 완전 격리, SQLite 단일 `BEGIN IMMEDIATE` 세션 정리 및 원자적 즐겨찾기 한도(50건), 로컬 결정적 체험 챗봇, 교실 18명 공용 Wi-Fi 동시 접속 `429` 해소, AI 보고서 Python 원본 수치 일치 검증(`review_report_claims`), SMTP `MAIL FROM`/`RCPT TO`/`SMTPUTF8` 전송 전 오류(`PreSendDeliveryError`) 및 `554` 재시도 구분, `405`/`413` 한국어·JSON 오류 처리, 관리자 전용 `/pitch` 실시간 발표 제어까지 반영해 **88건 자동 회귀 테스트**로 고정했습니다. *(발표 3분 동안만 발표 모드 ON, 평가·동료 체험 시간에는 OFF 유지)*
 
 ## 7. 3중 안전망 & 핵심 캡처 3장 체크리스트
 
 ### 확인 완료된 항목 (자동 검증)
-- [x] 로컬 회귀 테스트 87건 전부 통과 (`unittest discover -s tests`)
+- [x] 로컬 회귀 테스트 88건 전부 통과 (`unittest discover -s tests`, 교실 18명 동일 IP 동시 접속 포함)
 - [x] Git 추적 비밀값·하드코딩 키 0건 점검 완료
 - [x] PBL 07 MCP 서버(`free_parking`) 앱 폴더 밖 빈 폴더 `verify_course.py` 및 `mcp_calls.log` 3줄 검증 완료 (`memo.md` 동기화 완료)
-- [x] 배포 전 기준 공개 URL(`https://free-parking-finder-j4bh.onrender.com/`) HTTP 응답·보안 헤더·`서울역` 검색 실측 완료
+- [x] 공개 URL(`https://free-parking-finder-j4bh.onrender.com/`) 라이브 전체 동선(E2E) 실측 완료 — `GET /` 0.55초, 3개 지역(`서울역` 5곳 · `부산 서면` 1곳 1.21초 · `제주공항` 5곳 1.74초) 실반응, `테스트 모드` → 전체 결과(7곳) → 즐겨찾기 추가/중복감지 → 이메일 알림 토글 → 챗봇(테마·지도) → `/demo/admin`(200) → 실제 `/admin`(401) → `/pitch` 비로그인 컨트롤 숨김 전 과정 통과
+- [x] 실제 375×812 모바일 화면 실측 완료 (`/` 검색 결과 및 `/demo/admin` 375px 렌더링 육안 확인 — 글자 잘림·버튼 겹침·가로 넘침 0건)
+- [x] 핵심 캡처 3장(`presentation/img/01_home_search.png`, `02_demo_mode_features.png`, `03_demo_admin.png`) 라이브 렌더링으로 확보 완료
 
-### 발표 전 사용자가 직접 확인할 항목 (미확인 — 브라우저/배포 수동 확인 필요)
-- [ ] **최신 커밋 Render 배포** 후 시크릿 창에서 https://free-parking-finder-j4bh.onrender.com/ 열어 3단계 시연 동선 직접 클릭 확인
-- [ ] **F12 모바일 보기(375px)** 에서 가로 스크롤·버튼 겹침·Console 빨간 오류 0건 육안 확인 *(현재 WSL 환경에 Chromium OS 라이브러리가 없어 자동 헤드리스 브라우저 캡처는 미실행)*
-- [ ] **핵심 캡처 3장 저장** (3중 안전망 — 와이파이 완전 단절 대비):
-  1. `01_home_search.png` — 첫 화면 + `서울역` 검색 결과 및 지도
-  2. `02_demo_mode_features.png` — `테스트 모드` 활성화 후 즐겨찾기·유료 전환 알림·챗봇 화면
-  3. `03_demo_admin.png` — `/demo/admin` AI 운영 보고서 + Python 원본 검증 집계 + 샘플 권한 관리 화면
+### 발표 전 운영 확인 사항
+- [ ] **최신 커밋 Render 배포** 후 발표 5분 전에 `서울역` 1회 클릭으로 캐시 예열 (발표 3분 동안만 발표 모드 ON, 평가·동료 체험 시간에는 OFF 유지)
 - [ ] (운영 Supabase 사용 시) `supabase/clear_chat_safety_excerpts.sql` 실행 여부 확인

@@ -668,6 +668,21 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
     .live-banner.is-visible { display: inline-flex; }
+    .pitch-err-toast {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      z-index: 60;
+      display: none;
+      max-width: min(380px, calc(100vw - 32px));
+      padding: 9px 14px;
+      border-radius: 10px;
+      background: rgba(185, 28, 28, 0.95);
+      color: #ffffff;
+      font: 700 13px/1.4 var(--font);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+    }
+    .pitch-err-toast.is-visible { display: block; }
     .ctrl-broadcast { background: #059669 !important; color: #ffffff !important; }
     .ctrl-broadcast.is-live { background: #dc2626 !important; color: #ffffff !important; }
     .viewer-home-pill {
@@ -751,6 +766,7 @@
 </head>
 <body>
   <div class="live-banner" id="live-banner" role="status">● 실시간 발표 연동 중</div>
+  <div class="pitch-err-toast" id="pitch-err-toast" role="alert"></div>
   <div class="viewport" id="viewport">
     <div class="scale-box" id="scale-box">
       <div class="deck-frame" id="deck">
@@ -762,7 +778,7 @@
               <div>
                 <span class="s1-badge">Polytech AI Studio · 3분 데모데이 발표</span>
                 <h1 class="s1-title">무료주차장 찾기</h1>
-                <p class="s1-sub"><strong>Before</strong> 무료주차장 찾기·유료 전환 확인이 번거로움 → <strong>After</strong> 반경 검색부터 <strong>유료 전환 알림</strong>까지 한 화면에서 해결</p>
+                <p class="s1-sub"><strong>기존 지도 앱</strong>은 유료·무료가 섞여 있고 요금 변경을 안 알려 줍니다 → <strong>무료주차장 찾기</strong>는 무료 등록 주차장만 거리순 검색하고 <strong>유료 전환 알림</strong>까지 자동 제공합니다.</p>
                 <ul class="s1-list">
                   <li>
                     <span class="s1-icon">📍</span>
@@ -874,7 +890,7 @@
             </div>
           </div>
           <footer class="slide-foot">
-            <span><strong>앱 구동 방식</strong> · 기능을 누르거나 ‘재생’을 누르면 실제 요청 흐름이 표시됩니다</span>
+            <span><strong>1회차 클라우드 배포(WSL2·GitHub→Render) + 2~9회 통합 구조</strong> · ‘재생’ 클릭 시 요청 흐름 시연</span>
             <span>2 / 6</span>
           </footer>
         </section>
@@ -977,7 +993,7 @@
                   <span class="curr-topic">AI 교차 점검 · 발표 안전망</span>
                 </div>
                 <div class="curr-where">적용 위치 · 1클릭 검색 · A2A 검수 기록 · 자동 검사</div>
-                <p class="curr-desc">서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 87개로 고정했으며, 첫 방문자용 1클릭 검색과 안내를 다듬었습니다.</p>
+                <p class="curr-desc">서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 88개로 고정했으며, 첫 방문자용 1클릭 검색과 안내를 다듬었습니다.</p>
               </article>
             </div>
           </div>
@@ -1134,7 +1150,16 @@
       const isAdminPitch = isHostedPitch ? Boolean(pitchCfg && pitchCfg.isAdmin) : true;
       const broadcastBtn = document.getElementById('broadcast-btn');
       const liveBanner = document.getElementById('live-banner');
+      const errToast = document.getElementById('pitch-err-toast');
       const viewerHomePill = document.getElementById('viewer-home-pill');
+      let errToastTimer = null;
+      function showErrToast(text) {
+        if (!errToast) return;
+        errToast.textContent = text;
+        errToast.classList.add('is-visible');
+        clearTimeout(errToastTimer);
+        errToastTimer = setTimeout(() => errToast.classList.remove('is-visible'), 4000);
+      }
       let broadcastActive = Boolean(pitchCfg && pitchCfg.state && pitchCfg.state.active);
       let suppressSyncUntil = 0;
 
@@ -1155,7 +1180,7 @@
 
       async function pushAdminControl(payload) {
         if (!isHostedPitch || !isAdminPitch || !pitchCfg || !pitchCfg.csrfToken) return;
-        suppressSyncUntil = Date.now() + 2000;
+        suppressSyncUntil = Date.now() + 900;
         const body = new FormData();
         body.set('form_token', pitchCfg.csrfToken);
         Object.entries(payload).forEach(([k, v]) => body.set(k, String(v)));
@@ -1171,8 +1196,14 @@
             broadcastActive = Boolean(st.active);
             renderBroadcastBtn();
             if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
+            if (errToast) errToast.classList.remove('is-visible');
+          } else {
+            const err = await res.json().catch(() => null);
+            showErrToast(`제어 실패 (HTTP ${res.status}): ${(err && err.message) || '다시 로그인 후 새로고침해 주세요.'}`);
           }
-        } catch (_) {}
+        } catch (_) {
+          showErrToast('서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요.');
+        }
       }
 
       // Exact proportional 1280x720 scaling so text never clips on any screen size
@@ -1194,7 +1225,7 @@
         `[0:00~0:30 · 1장]\n안녕하세요. '무료주차장 찾기' 웹 서비스를 만든 발표자입니다.\n처음 가는 지역에서 무료 공공주차장만 찾기도 번거롭고, 찜해 둔 곳이 나중에 유료로 바뀌어도 알기 어렵다는 불편에서 출발했습니다.\n보시는 화면처럼 추천 지역을 눌러 반경 안의 무료주차장과 지도를 확인하고, 즐겨찾기 유료 전환 알림, 채팅 AI 도우미, 관리자 대시보드까지 한 곳에 담았습니다.`,
         `[0:30~1:05 · 2장: 작동 방식]\n앱이 안에서 어떻게 움직이는지 그림으로 보여 드리겠습니다.\n사용자가 지역을 검색하면 Flask 서버가 먼저 위치 API로 좌표를 찾고, 공공데이터포털에서 무료로 등록된 주차장을 불러와 반경 안에서 거리순으로 정리해 브라우저와 지도에 그려 줍니다.\n로그인과 즐겨찾기는 Supabase에 저장되고, 알림을 켠 회원에게는 예약 작업이 매일 오전 9시 공공데이터를 확인해 유료로 바뀐 곳만 Gmail로 보냅니다.`,
         `[1:05~1:40 · 3장: 2~5장 적용]\n수업 2장부터 5장 내용이 실제로 어디에 들어갔는지 정리했습니다.\n2장 API·지시·기억은 오른쪽 아래 AI 채팅창에 적용했고,\n3장 근거 기반 검색은 공공데이터포털에서 무료로 등록된 주차장을 직접 조회하도록 만들었습니다.\n4장 로그인·권한·기록은 비로그인 최대 5곳, 회원은 전체 결과와 내 찜 목록, 실제 운영 화면은 관리자만 접속하게 나눴고,\n5장 채팅 기능 실행은 로그인 후 '서울역 무료 주차장 찾아줘' 뒤 '1번 즐겨찾기 추가'를 입력하면 별 버튼과 같은 기능으로 저장됩니다.`,
-        `[1:40~2:15 · 4장: 6~9장 적용]\n이어서 6장부터 9장입니다.\n6장 자동 보고서는 최근 활동 건수를 다시 읽고, 보고서 문장 속 정해진 형식의 활동·검색 수치가 원본과 다르면 걸러 냅니다.\n7장은 작업 규칙 문서와 공개 주차장 자료 사본을 읽는 전용 조회 도구를 별도로 만들어 호출 기록까지 확인했습니다.\n8장 예약 자동화는 예약을 설정한 기기가 켜져 있을 때 매일 오전 9시에 알림을 켠 인증 회원에게 유료 전환 건만 중복 없이 메일로 보냅니다.\n9장 AI 교차 점검은 서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 87개로 고정했습니다.`,
+        `[1:40~2:15 · 4장: 6~9장 적용]\n이어서 6장부터 9장입니다.\n6장 자동 보고서는 최근 활동 건수를 다시 읽고, 보고서 문장 속 정해진 형식의 활동·검색 수치가 원본과 다르면 걸러 냅니다.\n7장은 작업 규칙 문서와 공개 주차장 자료 사본을 읽는 전용 조회 도구를 별도로 만들어 호출 기록까지 확인했습니다.\n8장 예약 자동화는 예약을 설정한 기기가 켜져 있을 때 매일 오전 9시에 알림을 켠 인증 회원에게 유료 전환 건만 중복 없이 메일로 보냅니다.\n9장 AI 교차 점검은 서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 88개로 고정했습니다.`,
         `[2:15~2:45 · 5장: 주요 화면 미리보기]\n주요 화면을 보여 드리겠습니다.\n왼쪽은 로그인 회원이 쓰는 즐겨찾기 목록과 유료 전환 이메일 알림 스위치, 그리고 오른쪽 아래 AI 도우미 채팅 화면입니다.\n오른쪽은 관리자만 접근할 수 있는 운영 대시보드로, AI 운영 보고서와 원본 숫자 대조, 자동 보안 분석, 관리자 권한 관리 기능을 한 화면에서 볼 수 있습니다.`,
         `[2:45~3:00 · 6장: 점검 결과 마무리]\n발표 전 최종 점검 결과입니다.\n검색과 권한 차단, 중복 저장, 알림이 안 망가졌는지 확인하는 자동 기능 테스트 88개를 모두 통과했고,\n서로 다른 AI 2명이 6차례 교차 점검하며 세션 정리 500 오류와 메일 재시도 누락 같은 실제 버그를 직접 고쳤습니다.\n또한 GitHub 추적 파일에서 API 키나 비밀번호 유출이 0건임을 확인했으며, 현재 한계인 단일 서버 세션과 실시간 빈자리 미제공도 화면에 투명하게 고지했습니다.\n이상으로 무료주차장 찾기 발표를 마치겠습니다. 경청해 주셔서 감사합니다!`
       ];
@@ -1558,7 +1589,7 @@
           } catch (_) {}
         };
         syncPresentation();
-        setInterval(syncPresentation, isAdminPitch ? 3000 : 1200);
+        setInterval(syncPresentation, isAdminPitch ? 2000 : 450);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresentation(); });
       }
       window.addEventListener('beforeprint', () => {

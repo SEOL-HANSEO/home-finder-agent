@@ -35,6 +35,9 @@ DEMO_ASSISTANT_LIMIT_PER_SESSION = 30
 DEMO_ASSISTANT_LIMIT_TOTAL = 300
 _refresh_guard = threading.Lock()
 _refresh_locks = {}
+_pres_lock = threading.Lock()
+_pres_cache = {}  # instance_path -> state dict
+_admin_fast_cache = {}  # (sid, token_hash) -> expires_monotonic
 
 
 class ReportReviewError(Exception):
@@ -1505,12 +1508,17 @@ def _presentation_db():
 
 
 def get_presentation_state():
+    cache_key = str(current_app.instance_path)
+    with _pres_lock:
+        cached = _pres_cache.get(cache_key)
+        if cached is not None:
+            return dict(cached)
     with closing(_presentation_db()) as db:
         row = db.execute(
             "SELECT active, slide, flow_scenario, flow_step, updated_at FROM presentation_state WHERE id = 1"
         ).fetchone()
     if not row:
-        return {
+        state = {
             "active": False,
             "slide": 0,
             "total_slides": PRESENTATION_SLIDES,
@@ -1518,20 +1526,25 @@ def get_presentation_state():
             "flow_step": 0,
             "updated_at": 0.0,
         }
-    slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
-    scenario = row[2] if row[2] in PRESENTATION_SCENARIOS else "search"
-    flow_step = max(0, min(5, int(row[3])))
-    return {
-        "active": bool(row[0]),
-        "slide": slide,
-        "total_slides": PRESENTATION_SLIDES,
-        "flow_scenario": scenario,
-        "flow_step": flow_step,
-        "updated_at": float(row[4]),
-    }
+    else:
+        slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
+        scenario = row[2] if row[2] in PRESENTATION_SCENARIOS else "search"
+        flow_step = max(0, min(5, int(row[3])))
+        state = {
+            "active": bool(row[0]),
+            "slide": slide,
+            "total_slides": PRESENTATION_SLIDES,
+            "flow_scenario": scenario,
+            "flow_step": flow_step,
+            "updated_at": float(row[4]),
+        }
+    with _pres_lock:
+        _pres_cache[cache_key] = dict(state)
+    return state
 
 
 def set_presentation_state(active=None, slide=None, step=None, flow_scenario=None, flow_step=None):
+    cache_key = str(current_app.instance_path)
     now_ts = datetime.now(timezone.utc).timestamp()
     with closing(_presentation_db()) as db:
         db.execute("BEGIN IMMEDIATE")
@@ -1559,7 +1572,7 @@ def set_presentation_state(active=None, slide=None, step=None, flow_scenario=Non
             (1 if next_active else 0, next_slide, next_scenario, next_fstep, now_ts),
         )
         db.commit()
-    return {
+    state = {
         "active": next_active,
         "slide": next_slide,
         "total_slides": PRESENTATION_SLIDES,
@@ -1567,6 +1580,36 @@ def set_presentation_state(active=None, slide=None, step=None, flow_scenario=Non
         "flow_step": next_fstep,
         "updated_at": now_ts,
     }
+    with _pres_lock:
+        _pres_cache[cache_key] = dict(state)
+    return state
+
+
+def _verify_presentation_admin():
+    """Verify real admin for presentation remote with 60s per-(sid, token) fast cache."""
+    import time as _time
+    token = session.get("access_token")
+    if not token:
+        abort(401)
+    cache_key = (session.sid, hashlib.sha256(token.encode("utf-8")).hexdigest())
+    now_mono = _time.monotonic()
+    with _pres_lock:
+        exp = _admin_fast_cache.get(cache_key, 0.0)
+    if exp > now_mono:
+        return
+    user = current_user()
+    if not user:
+        abort(401)
+    try:
+        if not store.is_admin(session["access_token"]):
+            abort(403)
+    except store.SupabaseError:
+        abort(503, "관리자 권한을 확인하지 못했습니다.")
+    fresh_key = (session.sid, hashlib.sha256(session["access_token"].encode("utf-8")).hexdigest())
+    with _pres_lock:
+        if len(_admin_fast_cache) > 64:
+            _admin_fast_cache.clear()
+        _admin_fast_cache[fresh_key] = now_mono + 60.0
 
 
 @parking_demo.get("/pitch")
@@ -1617,14 +1660,7 @@ def presentation_status():
 @parking_demo.post("/admin/presentation")
 def control_presentation():
     check_form_token()
-    user = current_user()
-    if not user:
-        abort(401)
-    try:
-        if not store.is_admin(session["access_token"]):
-            abort(403)
-    except store.SupabaseError:
-        abort(503, "관리자 권한을 확인하지 못했습니다.")
+    _verify_presentation_admin()
     action = request.form.get("action", "").strip()
     if action == "start":
         slide_raw = request.form.get("slide", "").strip()
