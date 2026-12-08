@@ -418,7 +418,7 @@ class JointReviewImprovementTests(unittest.TestCase):
     @patch("parking_demo.store.record")
     @patch("parking_demo.store.call", side_effect=store.SupabaseError(401))
     def test_account_rate_limit_tracks_ip_across_fresh_sessions(self, call, record):
-        for _ in range(10):
+        for _ in range(demo_mod.ACCOUNT_LIMIT_PER_ACTOR):
             client = self.app.test_client()
             with client.session_transaction() as session:
                 session["parking_form_token"] = "csrf"
@@ -438,11 +438,23 @@ class JointReviewImprovementTests(unittest.TestCase):
     def test_assistant_and_search_use_separate_rate_limit_buckets(self, call, respond, configured, nearby, record):
         with self.client.session_transaction() as session:
             session["parking_form_token"] = "csrf"
-        for _ in range(5):
+        for _ in range(demo_mod.ASSISTANT_LIMIT_PER_SESSION):
             self.assertEqual(self.client.post("/assistant", data={"form_token": "csrf", "message": "안녕"}).status_code, 200)
         self.assertEqual(self.client.post("/assistant", data={"form_token": "csrf", "message": "안녕"}).status_code, 429)
         search_res = self.client.post("/", data={"form_token": "csrf", "action": "search", "location": "서울역", "place_type": "all"})
         self.assertEqual(search_res.status_code, 200)
+
+        # 18 classroom students sharing the same IP all complete search + local demo chat with zero 429
+        for i in range(18):
+            c = self.app.test_client()
+            with c.session_transaction() as s:
+                s["parking_form_token"] = f"tok-{i}"
+            self.assertEqual(c.post("/", data={"form_token": f"tok-{i}", "action": "search", "location": "서울역", "place_type": "all"}).status_code, 200)
+            self.assertEqual(c.post("/demo/mode", data={"form_token": f"tok-{i}", "action": "start"}).status_code, 303)
+            c.get("/")
+            with c.session_transaction() as s:
+                d_tok = s["parking_form_token"]
+            self.assertEqual(c.post("/assistant", data={"form_token": d_tok, "message": "다크 모드로 바꿔줘"}).status_code, 200)
 
     @patch("parking_demo.store.is_admin", return_value=False)
     @patch("parking_demo.store.preferences", return_value=[])

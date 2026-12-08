@@ -723,7 +723,7 @@
               <div>
                 <span class="s1-badge">Polytech AI Studio · 3분 데모데이 발표</span>
                 <h1 class="s1-title">무료주차장 찾기</h1>
-                <p class="s1-sub">공공데이터에 <strong>무료로 등록된 주차장</strong>을 반경 안에서 찾고,<br>찜해 둔 곳이 <strong>유료로 바뀌면 알림으로 확인하는</strong> 웹 서비스</p>
+                <p class="s1-sub"><strong>Before</strong> 무료주차장 찾기·유료 전환 확인이 번거로움 → <strong>After</strong> 반경 검색부터 <strong>유료 전환 알림</strong>까지 한 화면에서 해결</p>
                 <ul class="s1-list">
                   <li>
                     <span class="s1-icon">📍</span>
@@ -770,7 +770,7 @@
             </div>
           </div>
           <footer class="slide-foot">
-            <span><strong>무료주차장 찾기</strong> · 공공데이터포털 기반 생활 정보 웹 앱</span>
+            <span><strong>무료주차장 찾기</strong> · 공개 주소: https://free-parking-finder-j4bh.onrender.com/</span>
             <span>1 / 6</span>
           </footer>
         </section>
@@ -801,10 +801,10 @@
                   <li class="fnode" data-fnode="maps"><small>지도 바탕</small><strong>지도 서비스</strong><span>카카오맵 · OSM</span></li>
                   <li class="fnode" data-fnode="geocode"><small>위치 변환</small><strong>위치 API</strong><span>주소 → 좌표</span></li>
                   <li class="fnode" data-fnode="browser"><small>사용자 화면</small><strong>브라우저</strong><span>검색창 · 목록 · 지도</span></li>
-                  <li class="fnode" data-fnode="server"><small>중심 서버</small><strong>Flask 서버</strong><span>요청 확인 · 결과 정리</span></li>
+                  <li class="fnode" data-fnode="server"><small>Render 배포</small><strong>Flask 서버</strong><span>SQLite 세션 · AI(Gemini)</span></li>
                   <li class="fnode" data-fnode="parking"><small>공공자료</small><strong>공공데이터포털</strong><span>무료 주차장 · 요금</span></li>
                   <li class="fnode" data-fnode="gmail"><small>메일 발송</small><strong>Gmail</strong><span>유료 전환 알림 발송</span></li>
-                  <li class="fnode" data-fnode="worker"><small>매일 9시 점검</small><strong>예약 작업</strong><span>찜 목록 요금 비교</span></li>
+                  <li class="fnode" data-fnode="worker"><small>Ubuntu 9시 예약</small><strong>예약 작업</strong><span>기기 켜짐 시 요금 비교</span></li>
                   <li class="fnode" data-fnode="account"><small>계정 · 저장</small><strong>Supabase</strong><span>로그인 · 즐겨찾기</span></li>
                 </ul>
               </div>
@@ -958,7 +958,7 @@
             <span class="time-tag">2:15 ~ 2:45</span>
           </header>
           <div class="slide-body">
-            <p class="s4-intro"><span>핵심 구성:</span> 일반 사용자는 <span>즐겨찾기·알림·채팅 AI 도우미</span>를 쓰고, 관리자는 <span>운영 보고서·보안 분석·권한 관리</span> 화면을 별도 권한으로 관리합니다.</p>
+            <p class="s4-intro"><span>체험 경로:</span> 홈(<code>/</code>) → 추천 지역(서울역 등) 클릭 → 목록·지도·길찾기 확인 · 상단 버튼으로 주요 기능 체험, 관리자는 <code>/admin</code> 별도 보호</p>
             <div class="s4-grid">
               <div class="shot-card">
                 <div class="shot-bar">
@@ -976,7 +976,7 @@
                   <span class="shot-status" role="status"></span>
                   <button type="button" class="shot-replace">사진 바꾸기</button>
                 </div>
-                <div class="shot-caption"><strong>채팅 AI 도우미:</strong> 자연어 질문으로 서울역 무료주차장 3곳 추천 · 전체 결과(7곳) 및 지도 연동</div>
+                <div class="shot-caption"><strong>채팅 AI 도우미 (규칙 응답 캡처):</strong> 질문 입력으로 서울역 무료주차장 3곳 추천 · 결과 7곳 및 지도 연동</div>
               </div>
 
               <div class="shot-card">
@@ -995,7 +995,7 @@
                   <span class="shot-status" role="status"></span>
                   <button type="button" class="shot-replace">사진 바꾸기</button>
                 </div>
-                <div class="shot-caption"><strong>관리자 전용:</strong> AI 운영 보고서 · 원본 숫자 대조 · 자동 보안 분석 · 관리자 권한 관리</div>
+                <div class="shot-caption"><strong>관리자 대시보드 (고정 샘플 캡처):</strong> AI 운영 보고서 · 원본 숫자 대조 · 보안 분석 · 권한 관리 구성</div>
               </div>
             </div>
           </div>
@@ -1018,19 +1018,19 @@
             <div class="s5-wrap">
               <div class="metric-row">
                 <div class="metric-box">
-                  <div class="metric-val">87개</div>
+                  <div class="metric-val">88개</div>
                   <div class="metric-lbl">자동 기능 테스트 통과</div>
-                  <div class="metric-sub">검색 · 권한 차단 · 중복 저장 · 알림이<br>안 망가졌는지 컴퓨터가 자동 확인</div>
+                  <div class="metric-sub">검색 · 권한 차단 · 중복 저장 · 알림·발표가<br>안 망가졌는지 컴퓨터가 자동 확인</div>
                 </div>
                 <div class="metric-box">
                   <div class="metric-val">6차례</div>
-                  <div class="metric-lbl">AI 2명 교차 점검</div>
-                  <div class="metric-sub">한 AI가 빈틈을 찾아 공격하고<br>다른 AI가 고치며 숨은 오류 해결</div>
+                  <div class="metric-lbl">AI 2명 교차 점검 · 오류 해결</div>
+                  <div class="metric-sub">세션 정리 중첩 500 오류 · 메일 재시도 누락 등<br>실제 버그를 찾아 고치고 테스트로 고정</div>
                 </div>
                 <div class="metric-box">
                   <div class="metric-val">0건</div>
                   <div class="metric-lbl">API 키 · 비밀번호 유출</div>
-                  <div class="metric-sub">GitHub에 올라가는 전체 파일에서<br>민감한 비밀값 노출 0건 확인</div>
+                  <div class="metric-sub">GitHub 추적 파일 비밀값 0건 확인<br>(한계: 단일 서버 세션 · 실시간 빈자리 미제공)</div>
                 </div>
               </div>
 
@@ -1107,7 +1107,7 @@
         `[1:05~1:40 · 3장: 2~5장 적용]\n수업 2장부터 5장 내용이 실제로 어디에 들어갔는지 정리했습니다.\n2장 API·지시·기억은 오른쪽 아래 AI 채팅창에 적용했고,\n3장 근거 기반 검색은 공공데이터포털에서 무료로 등록된 주차장을 직접 조회하도록 만들었습니다.\n4장 로그인·권한·기록은 비로그인 최대 5곳, 회원은 전체 결과와 내 찜 목록, 실제 운영 화면은 관리자만 접속하게 나눴고,\n5장 채팅 기능 실행은 로그인 후 '서울역 무료 주차장 찾아줘' 뒤 '1번 즐겨찾기 추가'를 입력하면 별 버튼과 같은 기능으로 저장됩니다.`,
         `[1:40~2:15 · 4장: 6~9장 적용]\n이어서 6장부터 9장입니다.\n6장 자동 보고서는 최근 활동 건수를 다시 읽고, 보고서 문장 속 정해진 형식의 활동·검색 수치가 원본과 다르면 걸러 냅니다.\n7장은 작업 규칙 문서와 공개 주차장 자료 사본을 읽는 전용 조회 도구를 별도로 만들어 호출 기록까지 확인했습니다.\n8장 예약 자동화는 예약을 설정한 기기가 켜져 있을 때 매일 오전 9시에 알림을 켠 인증 회원에게 유료 전환 건만 중복 없이 메일로 보냅니다.\n9장 AI 교차 점검은 서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 87개로 고정했습니다.`,
         `[2:15~2:45 · 5장: 주요 화면 미리보기]\n주요 화면을 보여 드리겠습니다.\n왼쪽은 로그인 회원이 쓰는 즐겨찾기 목록과 유료 전환 이메일 알림 스위치, 그리고 오른쪽 아래 AI 도우미 채팅 화면입니다.\n오른쪽은 관리자만 접근할 수 있는 운영 대시보드로, AI 운영 보고서와 원본 숫자 대조, 자동 보안 분석, 관리자 권한 관리 기능을 한 화면에서 볼 수 있습니다.`,
-        `[2:45~3:00 · 6장: 점검 결과 마무리]\n발표 전 최종 점검 결과입니다.\n검색과 권한 차단, 중복 저장, 알림이 안 망가졌는지 확인하는 자동 기능 테스트 87개를 모두 통과했고,\n서로 다른 AI 2명이 6차례 번갈아 교차 점검하며 숨어 있던 서버 오류까지 고쳤으며,\nGitHub에 올라가는 전체 파일에서 API 키나 비밀번호가 유출된 게 0건임을 확인했습니다.\n이상으로 무료주차장 찾기 발표를 마치겠습니다. 경청해 주셔서 감사합니다!`
+        `[2:45~3:00 · 6장: 점검 결과 마무리]\n발표 전 최종 점검 결과입니다.\n검색과 권한 차단, 중복 저장, 알림이 안 망가졌는지 확인하는 자동 기능 테스트 88개를 모두 통과했고,\n서로 다른 AI 2명이 6차례 교차 점검하며 세션 정리 500 오류와 메일 재시도 누락 같은 실제 버그를 직접 고쳤습니다.\n또한 GitHub 추적 파일에서 API 키나 비밀번호 유출이 0건임을 확인했으며, 현재 한계인 단일 서버 세션과 실시간 빈자리 미제공도 화면에 투명하게 고지했습니다.\n이상으로 무료주차장 찾기 발표를 마치겠습니다. 경청해 주셔서 감사합니다!`
       ];
 
       // Interactive Flow Diagram on Slide 2 (mirrors website's service-guide)
@@ -1426,7 +1426,7 @@
           } catch (_) {}
         };
         syncPresentation();
-        setInterval(syncPresentation, 1800);
+        setInterval(syncPresentation, 3000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresentation(); });
       }
       window.addEventListener('beforeprint', () => {

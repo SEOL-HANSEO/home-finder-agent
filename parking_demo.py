@@ -25,6 +25,14 @@ import supabase_store as store
 
 parking_demo = Blueprint("parking_demo", __name__)
 PLACE_TYPES = {"all": "전체", "off_street": "노외 주차장", "on_street": "노상 주차장"}
+ACCOUNT_LIMIT_PER_ACTOR = 30
+ACCOUNT_LIMIT_TOTAL = 180
+SEARCH_LIMIT_PER_SESSION = 30
+SEARCH_LIMIT_TOTAL = 240
+ASSISTANT_LIMIT_PER_SESSION = 10
+ASSISTANT_LIMIT_TOTAL = 60
+DEMO_ASSISTANT_LIMIT_PER_SESSION = 30
+DEMO_ASSISTANT_LIMIT_TOTAL = 300
 _refresh_guard = threading.Lock()
 _refresh_locks = {}
 
@@ -485,7 +493,7 @@ def account(mode):
     email = ""
     if request.method == "POST":
         check_form_token()
-        check_rate_limit("account", per_session=10, total=100, actor_key="ip:" + client_ip())
+        check_rate_limit("account", per_session=ACCOUNT_LIMIT_PER_ACTOR, total=ACCOUNT_LIMIT_TOTAL, actor_key="ip:" + client_ip())
         email = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         if not (3 <= len(email) <= 254 and "@" in email and 8 <= len(password) <= 128):
@@ -657,8 +665,8 @@ def parking():
             radius = request.form.get("radius", "3")
             if radius not in ("3", "5"):
                 abort(400)
-            check_rate_limit("search", per_session=5, total=30,
-                             actor_key=f"user:{user['id']}" if user else "ip:" + client_ip())
+            check_rate_limit("search", per_session=SEARCH_LIMIT_PER_SESSION, total=SEARCH_LIMIT_TOTAL,
+                             actor_key=f"user:{user['id']}" if user else session.sid)
             provider_calls.set(0)
             try:
                 if radius == "3":
@@ -791,7 +799,7 @@ def favorite_email_alerts():
 def favorite_fee_alerts():
     user = current_user()
     if is_demo_session(user):
-        check_rate_limit("favorite_fee_alerts", per_session=10, total=120, actor_key="ip:" + client_ip())
+        check_rate_limit("favorite_fee_alerts", per_session=30, total=240, actor_key=session.sid)
         items = demo_favorites()
         alerts = []
         if any(item.get("place_key") == DEMO_SEED_KEY for item in items):
@@ -826,8 +834,8 @@ def favorite_command():
     if not command or len(command) > 200 or not tokens or len(tokens) > 30:
         return jsonify(message="검색 후 '1번 즐겨찾기 추가'처럼 입력해 주세요."), 400
     places = [favorite_place(token) for token in tokens]
-    check_rate_limit("favorite_command", per_session=10, total=100,
-                     actor_key=f"user:{user['id']}" if user else "ip:" + client_ip())
+    check_rate_limit("favorite_command", per_session=30, total=240,
+                     actor_key=f"user:{user['id']}" if user else session.sid)
     mode = "모의 선택"
     remaining = None
     if not demo and ai_assistant.configured():
@@ -1192,8 +1200,12 @@ def assistant():
         return jsonify(message="메시지를 1자 이상 500자 이하로 입력해 주세요."), 400
     if not demo and not ai_assistant.configured():
         return jsonify(message="AI 서비스가 아직 설정되지 않았습니다. 관리자에게 문의해 주세요."), 503
-    check_rate_limit("assistant", per_session=5, total=30,
-                     actor_key=f"user:{user['id']}" if user else "ip:" + client_ip())
+    if demo:
+        check_rate_limit("demo_assistant", per_session=DEMO_ASSISTANT_LIMIT_PER_SESSION, total=DEMO_ASSISTANT_LIMIT_TOTAL,
+                         actor_key=session.sid)
+    else:
+        check_rate_limit("assistant", per_session=ASSISTANT_LIMIT_PER_SESSION, total=ASSISTANT_LIMIT_TOTAL,
+                         actor_key=f"user:{user['id']}" if user else session.sid)
     remaining = None
     if not demo:
         try:
