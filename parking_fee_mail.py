@@ -48,9 +48,9 @@ def owner_favorites(owner_id):
             raise ValueError()
     except (HeaderParseError, TypeError, ValueError):
         raise UnverifiedRecipient("알림 대상 계정의 이메일 주소를 확인해 주세요.") from None
-    rows = store.call(
-        "/rest/v1/parking_favorites?select=place_key,name,area,lat,lon"
-        f"&user_id=eq.{owner_id}&order=created_at.desc&limit=200",
+    rows = store.list_all_favorites(
+        select="place_key,name,area,lat,lon,created_at",
+        user_id=owner_id,
         admin=True,
     )
     if not isinstance(rows, list) or any(
@@ -179,7 +179,23 @@ def open_state(path):
     descriptor = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
     os.close(descriptor)
     path.chmod(0o600)
-    return sqlite3.connect(path, timeout=2)
+    db = sqlite3.connect(path, timeout=10)
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=NORMAL")
+    return db
+
+
+def ensure_state_schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS paid_notice (
+        user_id TEXT NOT NULL,
+        place_key TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'sent',
+        PRIMARY KEY (user_id, place_key)
+    )""")
+    columns = {row[1] for row in db.execute("PRAGMA table_info(paid_notice)")}
+    if "status" not in columns:
+        db.execute("ALTER TABLE paid_notice ADD COLUMN status TEXT NOT NULL DEFAULT 'sent'")
+    db.commit()
 
 
 def subscriptions():
@@ -219,9 +235,7 @@ def check_subscriptions(sender, password, *, dry_run=False, state_path=STATE_DB)
     failures = 0
     index = None
     with closing(open_state(state_path)) as db:
-        db.execute("""CREATE TABLE IF NOT EXISTS paid_notice (
-            user_id TEXT NOT NULL, place_key TEXT NOT NULL, PRIMARY KEY (user_id, place_key)
-        )""")
+        ensure_state_schema(db)
         for user_id in subscriptions():
             try:
                 recipient, favorites = owner_favorites(user_id)
@@ -242,29 +256,79 @@ def check_subscriptions(sender, password, *, dry_run=False, state_path=STATE_DB)
 
 
 def check_member(db, user_id, recipient, favorites, index, sender, password, dry_run):
-    # Serialize check and send for this account, even if scheduled runs overlap.
+    # Separate short DB transactions from network I/O so SMTP never holds a SQLite write lock.
+    rows = db.execute("SELECT place_key, status FROM paid_notice WHERE user_id = ?", (user_id,)).fetchall()
+    notified = {place_key for place_key, _ in rows}
+    changes, confirmed_free = [], []
+    for lot in favorites:
+        state, date = favorite_fee_status(lot, index)
+        if state == "free" and lot["place_key"] in notified:
+            confirmed_free.append((user_id, lot["place_key"]))
+        elif state == "paid" and lot["place_key"] not in notified:
+            changes.append((lot, date))
+    if dry_run:
+        return len(changes)
+    if changes and not still_subscribed(user_id):
+        if confirmed_free:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.executemany(
+                    "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ?",
+                    confirmed_free,
+                )
+        return 0
+    claimed = []
     with db:
         db.execute("BEGIN IMMEDIATE")
-        notified = {row[0] for row in db.execute(
+        existing = {row[0] for row in db.execute(
             "SELECT place_key FROM paid_notice WHERE user_id = ?", (user_id,)
         )}
-        changes, confirmed_free = [], []
-        for lot in favorites:
-            state, date = favorite_fee_status(lot, index)
-            if state == "free" and lot["place_key"] in notified:
-                confirmed_free.append((user_id, lot["place_key"]))
-            elif state == "paid" and lot["place_key"] not in notified:
-                changes.append((lot, date))
-        if dry_run:
-            return len(changes)
-        if changes and not still_subscribed(user_id):
-            return 0
-        if changes:
-            send_gmail(sender, password, recipient, changes)
-            db.executemany("INSERT INTO paid_notice VALUES (?, ?)",
-                           ((user_id, lot["place_key"]) for lot, _ in changes))
-        db.executemany("DELETE FROM paid_notice WHERE user_id = ? AND place_key = ?", confirmed_free)
-        return len(changes)
+        claimed = [(lot, date) for lot, date in changes if lot["place_key"] not in existing]
+        if claimed:
+            db.executemany(
+                "INSERT INTO paid_notice (user_id, place_key, status) VALUES (?, ?, 'pending')",
+                ((user_id, lot["place_key"]) for lot, _ in claimed),
+            )
+        elif confirmed_free:
+            db.executemany(
+                "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ?",
+                confirmed_free,
+            )
+    if not claimed:
+        return 0
+    try:
+        send_gmail(sender, password, recipient, claimed)
+    except (MailConfigError, smtplib.SMTPHeloError, smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused):
+        # Definitely not accepted by Gmail; release pending rows so the next run can retry.
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            db.executemany(
+                "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ? AND status = 'pending'",
+                ((user_id, lot["place_key"]) for lot, _ in claimed),
+            )
+        raise
+    except smtplib.SMTPDataError as error:
+        if 400 <= error.smtp_code < 500:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                db.executemany(
+                    "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ? AND status = 'pending'",
+                    ((user_id, lot["place_key"]) for lot, _ in claimed),
+                )
+        raise
+    # If an ambiguous transport error occurred during send_message, leave rows 'pending' to prevent duplicates.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        db.executemany(
+            "UPDATE paid_notice SET status = 'sent' WHERE user_id = ? AND place_key = ?",
+            ((user_id, lot["place_key"]) for lot, _ in claimed),
+        )
+        if confirmed_free:
+            db.executemany(
+                "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ?",
+                confirmed_free,
+            )
+    return len(claimed)
 
 
 def save_mail_settings(settings):

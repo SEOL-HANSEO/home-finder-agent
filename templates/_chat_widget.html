@@ -145,6 +145,27 @@
     font-weight: 700;
     text-decoration: none;
   }
+  .parking-chat .chat-confirm-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .parking-chat .chat-confirm-btn {
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid #057a55;
+    background: #057a55;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .parking-chat .chat-confirm-btn.is-cancel {
+    background: transparent;
+    color: #344e47;
+    border-color: #c2d6cc;
+  }
+  .parking-chat .chat-confirm-btn:disabled { opacity: 0.55; cursor: wait; }
   .parking-chat .chat-loading {
     display: inline-flex;
     align-items: center;
@@ -268,6 +289,8 @@
     color: #b4d0c5;
   }
   [data-theme="dark"] .parking-chat .chat-bubble a { color: #6ee7b7; }
+  [data-theme="dark"] .parking-chat .chat-confirm-btn { background: #34d399; border-color: #34d399; color: #052017; }
+  [data-theme="dark"] .parking-chat .chat-confirm-btn.is-cancel { background: transparent; color: #cbe0d6; border-color: #325046; }
   [data-theme="dark"] .parking-chat .chat-loading { color: #9ebcb0; }
   [data-theme="dark"] .parking-chat .chat-spinner { border-color: #27423a; border-top-color: #34d399; }
   [data-theme="dark"] .parking-chat .chat-suggestions,
@@ -329,14 +352,15 @@
   const log = document.getElementById('floating-chat-log');
   const form = document.getElementById('floating-chat-form');
   const storageKey = 'parking-chat-v1';
+  const adminConfirmUrl = {{ url_for('parking_demo.confirm_chat_admin_action') | tojson }};
   const loginFavorite = {{ login_favorite_feedback | default(none) | tojson }};
   const loginFavoriteError = {{ login_favorite_error | default(none) | tojson }};
   let state = {open: false, messages: []};
   try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); if (saved && Array.isArray(saved.messages)) state = {open: !!saved.open, messages: saved.messages.slice(-16)}; } catch (_) {}
   if (loginFavorite) { state.open = true; state.messages.push({role: 'assistant', text: `${loginFavorite.place_name} · 첫 결과: ${loginFavorite.result_label} · 선택한 행동: ${loginFavorite.next_action}`}); }
   if (loginFavoriteError) { state.open = true; state.messages.push({role: 'assistant', text: loginFavoriteError}); }
-  function save() { try { sessionStorage.setItem(storageKey, JSON.stringify(state)); } catch (_) {} }
-  function render() {
+  function save() { try { sessionStorage.setItem(storageKey, JSON.stringify({open: state.open, messages: state.messages.filter((entry) => !entry.pending)})); } catch (_) {} }
+  function render(persist = true) {
     windowEl.hidden = !state.open;
     launch.setAttribute('aria-expanded', String(state.open));
     log.replaceChildren();
@@ -348,10 +372,43 @@
       bubble.textContent = entry.text;
       if (Array.isArray(entry.places)) entry.places.forEach((place) => { const detail = document.createElement('small'); detail.textContent = `${place.name} · ${place.distance_km}km · ${place.area}`; bubble.appendChild(detail); });
       if (entry.link === 'https://www.data.go.kr/data/15012896/standard.do') { const link = document.createElement('a'); link.href = entry.link; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = ' 데이터 출처 열기 ↗'; bubble.appendChild(link); }
+      if (entry.admin_confirmation && entry.admin_confirmation.token) {
+        const actions = document.createElement('div'); actions.className = 'chat-confirm-actions';
+        const confirmBtn = document.createElement('button'); confirmBtn.type = 'button'; confirmBtn.className = 'chat-confirm-btn';
+        confirmBtn.textContent = entry.admin_confirmation.action_label + ' 확인';
+        const cancelBtn = document.createElement('button'); cancelBtn.type = 'button'; cancelBtn.className = 'chat-confirm-btn is-cancel';
+        cancelBtn.textContent = '취소';
+        const submitDecision = async (decision) => {
+          confirmBtn.disabled = true; cancelBtn.disabled = true;
+          const body = new FormData();
+          body.set('form_token', form.elements.form_token.value);
+          body.set('confirm_token', entry.admin_confirmation.token);
+          body.set('decision', decision);
+          try {
+            const response = await fetch(adminConfirmUrl, {method: 'POST', body});
+            const data = await response.json().catch(() => ({}));
+            delete entry.admin_confirmation;
+            state.messages.push({role: 'assistant', text: data.message || '요청을 처리하지 못했습니다.'});
+            state.messages = state.messages.slice(-16);
+            render();
+            if (data.admin_changed && window.location.pathname === {{ url_for('parking_demo.admin') | tojson }}) {
+              window.location.assign({{ url_for('parking_demo.admin') | tojson }});
+            }
+          } catch (_) {
+            state.messages.push({role: 'assistant', text: '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'});
+            confirmBtn.disabled = false; cancelBtn.disabled = false;
+            render();
+          }
+        };
+        confirmBtn.addEventListener('click', () => submitDecision('confirm'));
+        cancelBtn.addEventListener('click', () => submitDecision('cancel'));
+        actions.append(confirmBtn, cancelBtn);
+        bubble.appendChild(actions);
+      }
       log.appendChild(bubble);
     });
     log.scrollTop = log.scrollHeight;
-    save();
+    if (persist) save();
   }
   function showLoading() {
     const indicator = document.createElement('div');
@@ -378,41 +435,47 @@
     event.preventDefault();
     const button = form.querySelector('button'); const input = form.elements.message; const body = new FormData(form);
     const originalButtonText = button.textContent;
-    state.messages.push({role: 'user', text: input.value}); state.messages = state.messages.slice(-16); input.value = ''; button.disabled = true; button.textContent = '응답 중…'; render();
+    const userEntry = {role: 'user', text: input.value, pending: true};
+    state.messages.push(userEntry); state.messages = state.messages.slice(-16); input.value = ''; button.disabled = true; button.textContent = '응답 중…'; render(false);
     const loading = showLoading();
     try {
       const response = await fetch(form.action, {method: 'POST', body});
-      const data = await response.json().catch(() => ({}));
-      let text = data.message || (response.status === 429 ? '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' : '응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
-      if (Number.isInteger(data.remaining)) text += `\n오늘 남은 횟수: ${data.remaining}회`;
-      state.messages.push({role: 'assistant', text, places: data.places || [], link: data.link || ''});
-      if (data.theme === 'dark' || data.theme === 'light') {
-        document.documentElement.dataset.theme = data.theme;
-        try { localStorage.setItem('parking-theme', data.theme); } catch (_) {}
+      const isJson = (response.headers.get('content-type') || '').includes('application/json');
+      const data = isJson ? await response.json().catch(() => null) : null;
+      if (data && data.safety_blocked) userEntry.text = '[보안 필터로 차단된 메시지]';
+      if (data && typeof data.message === 'string') delete userEntry.pending;
+      const payload = data || {};
+      if (payload.admin_confirmation) state.messages.forEach((entry) => { delete entry.admin_confirmation; });
+      let text = payload.message || (response.status === 429 ? '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' : '응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      if (Number.isInteger(payload.remaining)) text += `\n오늘 남은 횟수: ${payload.remaining}회`;
+      state.messages.push({role: 'assistant', text, places: payload.places || [], link: payload.link || '', admin_confirmation: payload.admin_confirmation || null});
+      if (payload.theme === 'dark' || payload.theme === 'light') {
+        document.documentElement.dataset.theme = payload.theme;
+        try { localStorage.setItem('parking-theme', payload.theme); } catch (_) {}
         window.dispatchEvent(new CustomEvent('parking:theme'));
       }
-      if (data.preferences) window.dispatchEvent(new CustomEvent('parking:preferences', {detail: data.preferences}));
-      if (data.favorites_changed) {
-        window.dispatchEvent(new CustomEvent('parking:favorites', {detail: data.favorite_feedback || null}));
+      if (payload.preferences) window.dispatchEvent(new CustomEvent('parking:preferences', {detail: payload.preferences}));
+      if (payload.favorites_changed) {
+        window.dispatchEvent(new CustomEvent('parking:favorites', {detail: payload.favorite_feedback || null}));
         if (!document.getElementById('favorite-list')) {
-          if (data.favorite_feedback) try { sessionStorage.setItem('parking-pending-favorite', JSON.stringify(data.favorite_feedback)); } catch (_) {}
-          data.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }} + '#favorite-heading';
+          if (payload.favorite_feedback) try { sessionStorage.setItem('parking-pending-favorite', JSON.stringify(payload.favorite_feedback)); } catch (_) {}
+          payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }} + '#favorite-heading';
         }
       }
-      if (data.search) {
-        if (document.getElementById('results-body')) window.dispatchEvent(new CustomEvent('parking:search', {detail: data.search}));
-        else data.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
+      if (payload.search) {
+        if (document.getElementById('results-body')) window.dispatchEvent(new CustomEvent('parking:search', {detail: payload.search}));
+        else if (!payload.navigate) payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
       }
-      const operation = data.open_favorites ? {type: 'favorites'} : Number.isInteger(data.map_index) ? {type: 'map_select', value: data.map_index} : data.map_zoom ? {type: 'map_zoom', value: data.map_zoom} : data.guide ? {type: 'guide', value: data.guide} : null;
+      const operation = payload.open_favorites ? {type: 'favorites'} : Number.isInteger(payload.map_index) ? {type: 'map_select', value: payload.map_index} : payload.map_zoom ? {type: 'map_zoom', value: payload.map_zoom} : payload.guide ? {type: 'guide', value: payload.guide} : null;
       if (operation) {
         if (document.getElementById('results-body')) window.dispatchEvent(new CustomEvent('parking:operation', {detail: operation}));
         else {
           try { sessionStorage.setItem('parking-pending-operation', JSON.stringify(operation)); } catch (_) {}
-          data.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
+          payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
         }
       }
-      if (data.admin_changed && window.location.pathname === {{ url_for('parking_demo.admin') | tojson }}) data.navigate = {{ url_for('parking_demo.admin') | tojson }};
-      if (data.navigate) { state.messages = state.messages.slice(-16); save(); window.location.assign(data.navigate); }
+      if (payload.admin_changed && window.location.pathname === {{ url_for('parking_demo.admin') | tojson }}) payload.navigate = {{ url_for('parking_demo.admin') | tojson }};
+      if (payload.navigate) { state.messages = state.messages.slice(-16); save(); window.location.assign(payload.navigate); }
     } catch (_) { state.messages.push({role: 'assistant', text: '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'}); }
     finally { loading.remove(); state.messages = state.messages.slice(-16); button.disabled = false; button.textContent = originalButtonText; render(); }
   });

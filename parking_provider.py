@@ -4,6 +4,8 @@ from contextvars import ContextVar
 import math
 import os
 from pathlib import Path
+import threading
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import unquote, urlencode
 from urllib.request import Request, urlopen
@@ -11,11 +13,33 @@ from urllib.request import Request, urlopen
 API_URL = "https://api.data.go.kr/openapi/tn_pubr_prkplce_info_api"
 PAGE_SIZE = 1000
 MAX_PAGES = 100
+DEFAULT_CACHE_TTL = 1800
 provider_calls = ContextVar("provider_calls", default=0)
+
+_cache_lock = threading.Lock()
+_free_cache = None
+_free_cache_expires = 0.0
 
 
 class ParkingProviderError(Exception):
     pass
+
+
+def clear_cache():
+    global _free_cache, _free_cache_expires
+    with _cache_lock:
+        _free_cache = None
+        _free_cache_expires = 0.0
+
+
+def _cache_ttl():
+    raw = os.environ.get("PARKING_CACHE_TTL_SECONDS", "").strip()
+    if not raw:
+        return DEFAULT_CACHE_TTL
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return DEFAULT_CACHE_TTL
 
 
 def parking_rows(*, fee=None):
@@ -75,36 +99,65 @@ def parking_rows(*, fee=None):
     raise ParkingProviderError("검색 가능한 데이터 양을 초과했습니다. 잠시 후 다시 시도해 주세요.")
 
 
+def _normalize_free_item(item):
+    if str(item.get("parkingchrgeInfo", "")).strip() != "무료":
+        return None
+    kind = str(item.get("prkplceType", "")).strip()
+    address = str(item.get("rdnmadr") or item.get("lnmadr") or "").strip()
+    searchable = "".join(
+        " ".join(str(item.get(field) or "") for field in ("rdnmadr", "lnmadr", "prkplceNm")).split()
+    ).casefold()
+    try:
+        lat, lon = float(item.get("latitude")), float(item.get("longitude"))
+        if not (math.isfinite(lat) and math.isfinite(lon) and 33 <= lat <= 39 and 124 <= lon <= 132):
+            lat = lon = None
+    except (TypeError, ValueError):
+        lat = lon = None
+    place = {
+        "name": str(item.get("prkplceNm") or "이름 없는 주차장"),
+        "area": address or "주소 정보 없음",
+        "place_type": "off_street" if kind == "노외" else "on_street" if kind == "노상" else "other",
+        "lat": lat, "lon": lon,
+        "reference_date": str(item.get("referenceDate") or ""),
+        "provider": str(item.get("instt_nm") or ""),
+        "spaces": str(item.get("prkcmprt") or ""),
+        "weekday_start": str(item.get("weekdayOperOpenHhmm") or ""),
+        "weekday_end": str(item.get("weekdayOperColseHhmm") or ""),
+    }
+    return kind, searchable, place
+
+
+def _free_parking_entries():
+    global _free_cache, _free_cache_expires
+    ttl = _cache_ttl()
+    if ttl <= 0:
+        return tuple(
+            entry for item in parking_rows(fee="무료")
+            if (entry := _normalize_free_item(item)) is not None
+        )
+    now = time.monotonic()
+    with _cache_lock:
+        if _free_cache is not None and now < _free_cache_expires:
+            return _free_cache
+        entries = tuple(
+            entry for item in parking_rows(fee="무료")
+            if (entry := _normalize_free_item(item)) is not None
+        )
+        _free_cache = entries
+        _free_cache_expires = time.monotonic() + ttl
+        return entries
+
+
 def search_parking(location, place_type, limit=None):
     query = "".join(location.split()).casefold()
+    target_kind = None if place_type == "all" else {"off_street": "노외", "on_street": "노상"}[place_type]
     matches = []
-    for item in parking_rows(fee="무료"):
-        if str(item.get("parkingchrgeInfo", "")).strip() != "무료":
+    for kind, searchable, place in _free_parking_entries():
+        if target_kind is not None and kind != target_kind:
             continue
-        kind = str(item.get("prkplceType", "")).strip()
-        if place_type != "all" and kind != {"off_street": "노외", "on_street": "노상"}[place_type]:
+        if query and query not in searchable:
             continue
-        address = str(item.get("rdnmadr") or item.get("lnmadr") or "").strip()
-        searchable = " ".join(str(item.get(field) or "") for field in ("rdnmadr", "lnmadr", "prkplceNm"))
-        if query not in "".join(searchable.split()).casefold():
-            continue
-        try:
-            lat, lon = float(item.get("latitude")), float(item.get("longitude"))
-            if not (math.isfinite(lat) and math.isfinite(lon) and 33 <= lat <= 39 and 124 <= lon <= 132):
-                lat = lon = None
-        except (TypeError, ValueError):
-            lat = lon = None
-        matches.append({
-            "name": str(item.get("prkplceNm") or "이름 없는 주차장"),
-            "area": address or "주소 정보 없음",
-            "place_type": "off_street" if kind == "노외" else "on_street" if kind == "노상" else "other",
-            "lat": lat, "lon": lon,
-            "reference_date": str(item.get("referenceDate") or ""),
-            "provider": str(item.get("instt_nm") or ""),
-            "spaces": str(item.get("prkcmprt") or ""),
-            "weekday_start": str(item.get("weekdayOperOpenHhmm") or ""),
-            "weekday_end": str(item.get("weekdayOperColseHhmm") or ""),
-        })
+        matches.append(dict(place))
         if limit is not None and len(matches) >= limit:
             return matches[:limit]
     return matches

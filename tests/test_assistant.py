@@ -417,11 +417,20 @@ class AssistantTests(unittest.TestCase):
     def test_owner_admin_change_requires_explicit_user_id(self, call, get_user, ai, set_admin):
         self.login()
         self.owner.return_value = True
+        self.is_admin.return_value = True
         result = self.request_chat("관리자 권한 부여해줘")
         self.assertIn("이메일", result.json["message"])
         set_admin.assert_not_called()
         result = self.request_chat("00000000-0000-0000-0000-000000000002 관리자 권한 부여해줘")
-        self.assertTrue(result.json["admin_changed"])
+        self.assertNotIn("admin_changed", result.json)
+        confirm = result.json["admin_confirmation"]
+        self.assertEqual(confirm["target_id"], "00000000-0000-0000-0000-000000000002")
+        set_admin.assert_not_called()
+        confirmed = self.client.post("/admin/chat-confirm", data={
+            "form_token": "test-token", "confirm_token": confirm["token"], "decision": "confirm",
+        })
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertTrue(confirmed.json["admin_changed"])
         set_admin.assert_called_once_with(USER, "test-access-token", "00000000-0000-0000-0000-000000000002", True)
 
     @patch("parking_demo.set_administrator")
@@ -432,9 +441,18 @@ class AssistantTests(unittest.TestCase):
     def test_owner_can_grant_by_email_in_chat(self, call, get_user, ai, lookup, set_admin):
         self.login()
         self.owner.return_value = True
+        self.is_admin.return_value = True
         result = self.request_chat("friend@example.com 관리자 권한 부여해줘")
-        self.assertTrue(result.json["admin_changed"])
+        self.assertNotIn("admin_changed", result.json)
+        confirm = result.json["admin_confirmation"]
+        self.assertEqual(confirm["target_label"], "friend@example.com")
         lookup.assert_called_once_with("friend@example.com")
+        set_admin.assert_not_called()
+        confirmed = self.client.post("/admin/chat-confirm", data={
+            "form_token": "test-token", "confirm_token": confirm["token"], "decision": "confirm",
+        })
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertTrue(confirmed.json["admin_changed"])
         set_admin.assert_called_once_with(USER, "test-access-token", "00000000-0000-0000-0000-000000000002", True)
 
     def test_previous_chat_search_can_render_on_home(self):

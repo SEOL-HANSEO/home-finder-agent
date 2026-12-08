@@ -8,6 +8,8 @@ create table if not exists public.parking_favorites (
   created_at timestamptz not null default now(),
   primary key (user_id, place_key)
 );
+create index if not exists idx_parking_favorites_user_created_key
+  on public.parking_favorites (user_id, created_at desc, place_key desc);
 alter table public.parking_favorites enable row level security;
 revoke all on public.parking_favorites from public, anon, authenticated;
 grant select, insert, delete on public.parking_favorites to authenticated;

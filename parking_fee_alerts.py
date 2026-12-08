@@ -12,6 +12,7 @@ from parking_provider import ParkingProviderError, parking_rows
 CHECK_INTERVAL = 6 * 60 * 60
 RETRY_INTERVAL = 5 * 60
 COORDINATE_TOLERANCE = 0.00001
+DRIFT_COORDINATE_TOLERANCE = 0.001
 
 _executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="parking-fees")
 _lock = Lock()
@@ -80,6 +81,15 @@ def favorite_fee_status(favorite, index):
         if saved_point and all(abs(saved - current) <= COORDINATE_TOLERANCE
                                for saved, current in zip(saved_point, point))
     ]
+    if not matches and saved_point:
+        # Allow minor upstream coordinate corrections (~110m) only when the (name, address) match is unambiguous.
+        drifted = [
+            (fee, date) for point, fee, date in candidates
+            if all(abs(saved - current) <= DRIFT_COORDINATE_TOLERANCE
+                   for saved, current in zip(saved_point, point))
+        ]
+        if len(drifted) == 1:
+            matches = drifted
     fees = {fee for fee, _ in matches}
     if fees == {"유료"}:
         return "paid", max(date for _, date in matches)

@@ -1,26 +1,29 @@
 """Parking search with Supabase authentication and administrator audit."""
+from contextlib import closing
 import secrets
 import hashlib
 import hmac
-import ipaddress
 import json
 import os
 import re
+import threading
 from datetime import datetime, timezone
 from uuid import UUID
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import ai_assistant
-from nearby import nearby_parking
+from nearby import LocationNotFoundError, nearby_parking
 from parking_fee_alerts import fee_snapshot, matching_fee_alerts
 from parking_provider import ParkingProviderError, provider_calls
-from rate_limit import check_rate_limit
+from rate_limit import check_rate_limit, client_ip
 import security_agent
 import supabase_store as store
 
 parking_demo = Blueprint("parking_demo", __name__)
 PLACE_TYPES = {"all": "전체", "off_street": "노외 주차장", "on_street": "노상 주차장"}
+_refresh_guard = threading.Lock()
+_refresh_locks = {}
 
 
 class ReportReviewError(Exception):
@@ -92,6 +95,7 @@ def clear_login(user):
     store.record(user["id"] if user else None, "logout", "success")
     history, search = session.get("assistant_history", []), session.get("search_view")
     session.clear()
+    session.rotate()
     if history:
         session["assistant_history"] = history
     if search:
@@ -172,14 +176,7 @@ def consume_ai_quota(user):
         identity = "user:" + user["id"]
         limit = 0 if store.is_admin(session["access_token"]) else 5
     else:
-        address = request.remote_addr or "unknown"
-        if os.getenv("RENDER", "").lower() == "true":
-            forwarded = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
-            try:
-                address = str(ipaddress.ip_address(forwarded))
-            except ValueError:
-                pass
-        identity = "guest:" + address
+        identity = "guest:" + client_ip()
         limit = 3
     secret = store.setting("GEMINI_API_KEY")
     digest = hmac.new(secret.encode(), identity.encode(), hashlib.sha256).hexdigest()
@@ -190,6 +187,50 @@ def consume_ai_quota(user):
     return remaining
 
 
+def _sid_refresh_lock(sid):
+    with _refresh_guard:
+        if len(_refresh_locks) > 512:
+            _refresh_locks.clear()
+        return _refresh_locks.setdefault(sid, threading.Lock())
+
+
+def _reload_sid_data(sid):
+    with closing(current_app.session_interface.db(current_app)) as db:
+        row = db.execute(
+            "SELECT data FROM sessions WHERE sid = ? AND expires > ?",
+            (sid, datetime.now(timezone.utc).timestamp()),
+        ).fetchone()
+    if not row:
+        return None
+    try:
+        data = json.loads(row[0])
+        return data if isinstance(data, dict) else None
+    except (ValueError, TypeError):
+        return None
+
+
+def _persist_refreshed_tokens(sid, access_token, refresh_token):
+    with closing(current_app.session_interface.db(current_app)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT data FROM sessions WHERE sid = ?", (sid,)).fetchone()
+        new_version = 1
+        if row:
+            try:
+                data = json.loads(row[0])
+            except (ValueError, TypeError):
+                data = {}
+            if isinstance(data, dict):
+                prev_ver = data.get("token_version", 0)
+                new_version = (prev_ver + 1) if isinstance(prev_ver, int) else 1
+                data["access_token"] = access_token
+                if refresh_token:
+                    data["refresh_token"] = refresh_token
+                data["token_version"] = new_version
+                db.execute("UPDATE sessions SET data = ? WHERE sid = ?", (json.dumps(data), sid))
+        db.commit()
+    return new_version
+
+
 def current_user():
     token = session.get("access_token")
     if not token:
@@ -197,10 +238,49 @@ def current_user():
     try:
         return store.get_user(token)
     except store.SupabaseError as error:
-        if error.status in (401, 403):
-            session.clear()
-            return None
-        abort(503, "로그인 상태를 확인하지 못했습니다.")
+        if error.status not in (401, 403):
+            abort(503, "로그인 상태를 확인하지 못했습니다.")
+    refresh_token = session.get("refresh_token")
+    if refresh_token:
+        with _sid_refresh_lock(session.sid):
+            latest = _reload_sid_data(session.sid)
+            if latest and isinstance(latest.get("access_token"), str) and latest["access_token"] != token:
+                new_token = latest["access_token"]
+                new_refresh = latest.get("refresh_token") if isinstance(latest.get("refresh_token"), str) else ""
+                try:
+                    user = store.get_user(new_token)
+                    session["access_token"] = new_token
+                    if new_refresh:
+                        session["refresh_token"] = new_refresh
+                    if isinstance(latest.get("token_version"), int):
+                        session["token_version"] = latest["token_version"]
+                    return user
+                except store.SupabaseError as latest_error:
+                    if latest_error.status not in (401, 403):
+                        abort(503, "로그인 상태를 확인하지 못했습니다.")
+                    refresh_token = new_refresh or refresh_token
+            try:
+                refreshed = store.refresh_session(refresh_token)
+                new_token = refreshed.get("access_token") if isinstance(refreshed, dict) else None
+                if new_token:
+                    user = store.get_user(new_token)
+                    new_refresh = refreshed.get("refresh_token") if isinstance(refreshed.get("refresh_token"), str) else ""
+                    session["access_token"] = new_token
+                    if new_refresh:
+                        session["refresh_token"] = new_refresh
+                    session["token_version"] = _persist_refreshed_tokens(session.sid, new_token, new_refresh)
+                    return user
+            except store.SupabaseError as refresh_error:
+                if refresh_error.status not in (400, 401, 403):
+                    abort(503, "로그인 상태를 확인하지 못했습니다.")
+    history, search = session.get("assistant_history", []), session.get("search_view")
+    session.clear()
+    session.rotate()
+    if history:
+        session["assistant_history"] = history
+    if search:
+        session["search_view"] = search
+    return None
 
 
 @parking_demo.after_request
@@ -218,7 +298,7 @@ def account(mode):
     status = 200
     if request.method == "POST":
         check_form_token()
-        check_rate_limit("account", per_session=10, total=100)
+        check_rate_limit("account", per_session=10, total=100, actor_key="ip:" + client_ip())
         email = request.form.get("username", "").strip()
         password = request.form.get("password", "")
         if not (3 <= len(email) <= 254 and "@" in email and 8 <= len(password) <= 128):
@@ -235,6 +315,8 @@ def account(mode):
                     session.clear()
                     session.rotate()
                     session["access_token"] = token
+                    if isinstance(data.get("refresh_token"), str) and data["refresh_token"]:
+                        session["refresh_token"] = data["refresh_token"]
                     if history:
                         session["assistant_history"] = history
                     if search:
@@ -269,6 +351,17 @@ def account(mode):
 
 @parking_demo.route("/", methods=["GET", "POST"])
 def parking():
+    if request.method == "POST" and request.form.get("action") == "logout":
+        check_form_token()
+        user = None
+        token = session.get("access_token")
+        if token:
+            try:
+                user = store.get_user(token)
+            except store.SupabaseError:
+                user = None
+        clear_login(user)
+        return redirect(url_for(".parking"), code=303)
     user = current_user()
     token = session.get("access_token")
     results = None
@@ -319,7 +412,8 @@ def parking():
             radius = request.form.get("radius", "3")
             if radius not in ("3", "5"):
                 abort(400)
-            check_rate_limit("search", per_session=5, total=30)
+            check_rate_limit("search", per_session=5, total=30,
+                             actor_key=f"user:{user['id']}" if user else "ip:" + client_ip())
             provider_calls.set(0)
             try:
                 if radius == "3":
@@ -328,6 +422,9 @@ def parking():
                     results, center = nearby_parking(location, place_type, limit=None if user else 5, radius_km=5)
                 session["search_view"] = {**search_view(location, place_type, center, results), "radius": int(radius)}
                 store.record(user["id"] if user else None, "search", "success", len(results), provider_calls.get())
+            except LocationNotFoundError as error:
+                store.record(user["id"] if user else None, "search", "failure", calls=provider_calls.get())
+                message, status = str(error), 404
             except ParkingProviderError as error:
                 store.record(user["id"] if user else None, "search", "failure", calls=provider_calls.get())
                 message, status = str(error), 503
@@ -338,7 +435,7 @@ def parking():
                            admin=admin, values=values, place_types=PLACE_TYPES, results=results,
                            center=center, message=message, form_token=form_token(), favorite_token=favorite_token, favorite_key=favorite_key,
                            favorite_ai_configured=ai_assistant.configured(),
-                           kakao_map_key=os.environ.get("KAKAO_MAP_JAVASCRIPT_KEY", "").strip(),
+                           kakao_map_key=store.setting("KAKAO_MAP_JAVASCRIPT_KEY"),
                            login_favorite_feedback=session.pop("login_favorite_feedback", None),
                            login_favorite_error=session.pop("login_favorite_error", None)), status
 
@@ -351,7 +448,7 @@ def favorites():
     token = session["access_token"]
     try:
         if request.method == "GET":
-            items = store.call("/rest/v1/parking_favorites?select=place_key,name,area,lat,lon,created_at&order=created_at.desc&limit=200", token=token)
+            items = store.list_all_favorites(select="place_key,name,area,lat,lon,created_at", token=token)
             focus = request.args.get("focus", "")
             if focus:
                 if not re.fullmatch(r"[0-9a-f]{64}", focus):
@@ -409,15 +506,16 @@ def favorite_email_alerts():
 
 @parking_demo.get("/favorites/fee-alerts")
 def favorite_fee_alerts():
-    if not current_user():
+    user = current_user()
+    if not user:
         return jsonify(message="로그인 후 즐겨찾기 요금 알림을 볼 수 있어요."), 401
-    check_rate_limit("favorite_fee_alerts", per_session=10, total=120)
+    check_rate_limit("favorite_fee_alerts", per_session=10, total=120, actor_key=f"user:{user['id']}")
     state, index = fee_snapshot()
     alerts, unknown = [], 0
     if state == "ready":
         try:
-            items = store.call(
-                "/rest/v1/parking_favorites?select=place_key,name,area,lat,lon&order=created_at.desc&limit=200",
+            items = store.list_all_favorites(
+                select="place_key,name,area,lat,lon,created_at",
                 token=session["access_token"],
             )
         except store.SupabaseError:
@@ -437,7 +535,7 @@ def favorite_command():
     if not command or len(command) > 200 or not tokens or len(tokens) > 30:
         return jsonify(message="검색 후 '1번 즐겨찾기 추가'처럼 입력해 주세요."), 400
     places = [favorite_place(token) for token in tokens]
-    check_rate_limit("favorite_command", per_session=10, total=100)
+    check_rate_limit("favorite_command", per_session=10, total=100, actor_key=f"user:{user['id']}")
     mode = "모의 선택"
     remaining = None
     if ai_assistant.configured():
@@ -505,8 +603,12 @@ def admin():
                            body=finding, prefer="resolution=ignore-duplicates,return=minimal")
             except store.SupabaseError:
                 current_app.logger.warning("보안 분석 기록 저장에 실패했습니다.")
-        security_reports = store.call("/rest/v1/parking_security_reports?select=recorded_at,observed_at,actor_alias,severity,rule,summary,content_excerpt&order=recorded_at.desc&limit=50", admin=True)
-        changes = store.call("/rest/v1/parking_admin_activity?select=occurred_at,actor_id,parking_lot_id,operation&order=occurred_at.desc&limit=100", token=token)
+        security_reports = store.call("/rest/v1/parking_security_reports?select=recorded_at,observed_at,actor_alias,severity,rule,summary&order=recorded_at.desc&limit=50", admin=True)
+        try:
+            changes = store.call("/rest/v1/parking_admin_activity?select=occurred_at,actor_id,parking_lot_id,operation&order=occurred_at.desc&limit=100", token=token)
+        except store.SupabaseError:
+            current_app.logger.warning("주차장 데이터 변경 기록을 불러오지 못했습니다.")
+            changes = []
         favorite_records = store.call("/rest/v1/parking_favorites?select=name,area,created_at&order=created_at.desc&limit=1000", admin=True)
         favorite_totals = {}
         for item in favorite_records:
@@ -538,6 +640,8 @@ def admin():
             run = {"status": "empty", "reason": "분석할 활동 기록이 없습니다."}
             if logs:
                 try:
+                    if not ai_assistant.configured():
+                        raise ai_assistant.AssistantError("AI 보고서 서비스를 사용할 수 없습니다.")
                     if consume_ai_quota(user) < 0:
                         raise ai_assistant.AssistantError("AI 이용 한도에 도달했습니다.")
                     draft_text = ai_assistant.admin_report(stats)
@@ -578,6 +682,93 @@ def audit_detail(audit_id):
     return render_template("audit_detail.html", log=rows[0])
 
 
+def _pending_admin_db():
+    db = current_app.session_interface.db(current_app)
+    db.execute("""CREATE TABLE IF NOT EXISTS pending_admin_actions (
+        token TEXT PRIMARY KEY,
+        sid TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        target_label TEXT NOT NULL,
+        expires REAL NOT NULL
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS idx_pending_admin_sid ON pending_admin_actions(sid)")
+    return db
+
+
+def store_pending_admin_action(sid, action, target_id, target_label, ttl=300):
+    now = datetime.now(timezone.utc).timestamp()
+    confirm_token = secrets.token_urlsafe(24)
+    with closing(_pending_admin_db()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM pending_admin_actions WHERE expires <= ? OR sid = ?", (now, sid))
+        db.execute(
+            "INSERT INTO pending_admin_actions (token, sid, action, target_id, target_label, expires) VALUES (?, ?, ?, ?, ?, ?)",
+            (confirm_token, sid, action, target_id, target_label, now + ttl),
+        )
+        db.commit()
+    return confirm_token
+
+
+def consume_pending_admin_action(sid, supplied_token):
+    """Atomically claim a pending confirmation by exact (sid, token) without disturbing newer tokens."""
+    with closing(_pending_admin_db()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT action, target_id, target_label, expires FROM pending_admin_actions WHERE token = ? AND sid = ?",
+            (supplied_token, sid),
+        ).fetchone()
+        if not row:
+            db.commit()
+            return None
+        deleted = db.execute(
+            "DELETE FROM pending_admin_actions WHERE token = ? AND sid = ?",
+            (supplied_token, sid),
+        ).rowcount
+        db.commit()
+        if not deleted:
+            return None
+    return {"action": row[0], "target_id": row[1], "target_label": row[2], "expires": row[3]}
+
+
+@parking_demo.post("/admin/chat-confirm")
+def confirm_chat_admin_action():
+    check_form_token()
+    user = current_user()
+    if not user:
+        return jsonify(message="로그인 후 다시 시도해 주세요."), 401
+    decision = request.form.get("decision", "").strip()
+    supplied = request.form.get("confirm_token", "")
+    if decision not in ("confirm", "cancel") or not supplied or not supplied.isascii():
+        return jsonify(message="확인 요청이 올바르지 않습니다."), 400
+    pending = consume_pending_admin_action(session.sid, supplied)
+    if not pending:
+        return jsonify(message="확인할 관리자 권한 변경 요청이 없거나 이미 처리됐어요."), 400
+    history = session.get("assistant_history", [])
+    if decision == "cancel":
+        reply = "관리자 권한 변경 요청을 취소했어요."
+        session["assistant_history"] = (history + [{"role": "model", "text": reply}])[-6:]
+        return jsonify(message=reply, canceled=True)
+    if float(pending["expires"]) < datetime.now(timezone.utc).timestamp():
+        return jsonify(message="확인 시간이 만료됐어요. 챗봇에서 다시 요청해 주세요."), 400
+    action = pending["action"]
+    target = pending["target_id"]
+    if action not in ("admin_grant", "admin_revoke"):
+        return jsonify(message="확인 요청이 올바르지 않습니다."), 400
+    token = session["access_token"]
+    try:
+        if not store.is_admin(token) or not store.is_owner(token):
+            return jsonify(message="관리자 권한은 최고 관리자만 변경할 수 있어요."), 403
+        if action == "admin_revoke" and target == user["id"]:
+            return jsonify(message="최고 관리자 본인의 권한은 해제할 수 없어요."), 400
+        set_administrator(user, token, target, action == "admin_grant")
+    except store.SupabaseError:
+        return jsonify(message="요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요."), 503
+    reply = "관리자 권한을 부여했어요." if action == "admin_grant" else "관리자 권한을 해제했어요."
+    session["assistant_history"] = (history + [{"role": "model", "text": reply}])[-6:]
+    return jsonify(message=reply, admin_changed=True)
+
+
 @parking_demo.post("/assistant")
 def assistant():
     check_form_token()
@@ -587,7 +778,8 @@ def assistant():
         return jsonify(message="메시지를 1자 이상 500자 이하로 입력해 주세요."), 400
     if not ai_assistant.configured():
         return jsonify(message="AI 서비스가 아직 설정되지 않았습니다. 관리자에게 문의해 주세요."), 503
-    check_rate_limit("search", per_session=5, total=30)
+    check_rate_limit("assistant", per_session=5, total=30,
+                     actor_key=f"user:{user['id']}" if user else "ip:" + client_ip())
     try:
         remaining = consume_ai_quota(user)
     except store.SupabaseError:
@@ -610,7 +802,7 @@ def assistant():
                        body=finding, prefer="resolution=ignore-duplicates,return=minimal")
         except store.SupabaseError:
             current_app.logger.warning("챗봇 차단 보안 기록 저장에 실패했습니다.")
-        return jsonify(message="보안 필터가 이 메시지를 차단했습니다. 다른 표현으로 다시 요청해 주세요.", remaining=remaining)
+        return jsonify(message="보안 필터가 이 메시지를 차단했습니다. 다른 표현으로 다시 요청해 주세요.", remaining=remaining, safety_blocked=True)
     except ai_assistant.AssistantError as error:
         return jsonify(message=str(error), remaining=remaining), 503
     if (answer["action"] == "favorite_add" and not context_places
@@ -654,7 +846,7 @@ def assistant():
                     extra["favorites_changed"] = True
                     extra["favorite_feedback"] = feedback
             elif action == "favorite_remove":
-                items = store.call("/rest/v1/parking_favorites?select=place_key,name,area,lat,lon,created_at&order=created_at.desc&limit=200", token=session["access_token"])
+                items = store.list_all_favorites(select="place_key,name,area,lat,lon,created_at", token=session["access_token"])
                 number, name = answer.get("number", 0), answer.get("target_name", "")
                 negated = re.search(r"(하지\s*(마|말|않)|말아|말고|하지는\s*마)", message)
                 if negated:
@@ -733,7 +925,8 @@ def assistant():
                     reply = "로그아웃했어요." if user else "이미 로그아웃되어 있어요."
                     extra["navigate"] = url_for(".parking", from_chat="1")
             elif action in ("admin_grant", "admin_revoke"):
-                target = (answer.get("email") or answer.get("user_id", "")).strip()
+                raw_target = (answer.get("email") or answer.get("user_id", "")).strip()
+                target = raw_target
                 if not store.is_owner(session["access_token"]):
                     reply = "관리자 권한은 최고 관리자만 변경할 수 있어요."
                 elif not target or target.casefold() not in message.casefold():
@@ -745,6 +938,7 @@ def assistant():
                 elif action == "admin_revoke" and not re.search(r"(해제|회수|제거|삭제)", message):
                     reply = "관리자 권한 변경 요청을 다시 확인해 주세요."
                 else:
+                    target_label = raw_target
                     if "@" in target:
                         target = store.user_id_by_email(target)
                         if not target:
@@ -759,9 +953,17 @@ def assistant():
                         if action == "admin_revoke" and target == user["id"]:
                             reply = "최고 관리자 본인의 권한은 해제할 수 없어요."
                         else:
-                            set_administrator(user, session["access_token"], target, action == "admin_grant")
-                            reply = "관리자 권한을 부여했어요." if action == "admin_grant" else "관리자 권한을 해제했어요."
-                            extra["admin_changed"] = True
+                            action_label = "관리자 권한 부여" if action == "admin_grant" else "관리자 권한 해제"
+                            confirm_token = store_pending_admin_action(session.sid, action, target, target_label)
+                            display = f"{target_label} ({target})" if target_label != target else target
+                            reply = f"최고 관리자 확인이 필요해요.\n대상: {display}\n동작: {action_label}\n아래 버튼으로 확인해 주세요."
+                            extra["admin_confirmation"] = {
+                                "token": confirm_token,
+                                "action": action,
+                                "action_label": action_label,
+                                "target_id": target,
+                                "target_label": target_label,
+                            }
             else:
                 reply = "요청을 처리하지 못했어요. 다시 말씀해 주세요."
         except (store.SupabaseError, KeyError, TypeError):
@@ -777,6 +979,9 @@ def assistant():
         view = {**search_view(location, kind, center, places), "radius": 3}
         session["search_view"] = view
         store.record(user["id"] if user else None, "search", "success", len(places), provider_calls.get())
+    except LocationNotFoundError as error:
+        store.record(user["id"] if user else None, "search", "failure", calls=provider_calls.get())
+        return jsonify(message=str(error), places=[], remaining=remaining), 404
     except ParkingProviderError as error:
         store.record(user["id"] if user else None, "search", "failure", calls=provider_calls.get())
         return jsonify(message=str(error), remaining=remaining), 503

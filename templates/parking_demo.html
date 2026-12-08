@@ -1664,10 +1664,10 @@
                 {% if place.provider %}<span class="meta-pill">{{ place.provider }}</span>{% endif %}
               </span>
             </button>
-            {% if (alias and place.lat is not none and place.lon is not none) or (place.lat is not none and place.lon is not none) %}
+            {% if place.lat is not none and place.lon is not none %}
             <div class="place-footer">
-              {% if alias and place.lat is not none and place.lon is not none %}<button type="button" class="favorite-action" data-favorite-token="{{ favorite_token(place) }}" data-favorite-key="{{ favorite_key(place) }}">☆ 즐겨찾기 추가</button>{% endif %}
-              {% if place.lat is not none and place.lon is not none %}<a class="favorite-action" target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/link/to/{{ place.name | urlencode }},{{ place.lat }},{{ place.lon }}">길찾기 ↗</a>{% endif %}
+              {% if alias %}<button type="button" class="favorite-action" data-favorite-token="{{ favorite_token(place) }}" data-favorite-key="{{ favorite_key(place) }}">☆ 즐겨찾기 추가</button>{% endif %}
+              <a class="favorite-action" target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/link/to/{{ place.name | urlencode }},{{ place.lat }},{{ place.lon }}">길찾기 ↗</a>
             </div>
             {% endif %}
             </li>
@@ -2252,9 +2252,15 @@
     let map = null;
     let renderer = null;
     let mapEngine = '';
+    let mapUnavailable = false;
+    let activeInfoWindow = null;
     let markers = [];
     let latestPlaces = [];
     let latestCenter = null;
+    function disableMapButtons() {
+      mapUnavailable = true;
+      document.querySelectorAll('#results-body [data-marker]').forEach((btn) => { btn.disabled = true; });
+    }
     function setMapCenter(center, zoom = 13) {
       if (!map || !center) return;
       if (mapEngine === 'kakao') {
@@ -2264,9 +2270,11 @@
     }
     function initLeafletMap() {
       if (!window.L) {
-        document.getElementById('map-note').textContent = '지도를 불러오지 못했어요. 목록에서 주차장을 확인하세요.';
+        document.getElementById('map-note').textContent = '지도를 불러오지 못했어요. 목록과 길찾기 링크로 주차장을 확인하세요.';
+        disableMapButtons();
         return;
       }
+      mapUnavailable = false;
       mapEngine = 'leaflet';
       map = L.map('map', {zoomControl: false, scrollWheelZoom: false}).setView([36.1, 127.8], 7);
       L.control.zoom({position: 'topright'}).addTo(map);
@@ -2277,7 +2285,27 @@
       showMarkers(latestPlaces);
       if (latestCenter) setMapCenter(latestCenter);
     }
+    function fallbackToLeaflet() {
+      if (window.L) { initLeafletMap(); return; }
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+      css.crossOrigin = '';
+      document.head.appendChild(css);
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+      script.crossOrigin = '';
+      script.onload = initLeafletMap;
+      script.onerror = () => {
+        document.getElementById('map-note').textContent = '카카오 지도와 대체 지도를 불러오지 못했어요. 목록과 길찾기 링크로 주차장을 확인하세요.';
+        disableMapButtons();
+      };
+      document.head.appendChild(script);
+    }
     function initKakaoMap() {
+      mapUnavailable = false;
       mapEngine = 'kakao';
       map = new kakao.maps.Map(document.getElementById('map'), {
         center: new kakao.maps.LatLng(36.1, 127.8), level: 10
@@ -2294,7 +2322,9 @@
     }
     function showMarkers(places) {
       latestPlaces = places;
+      if (mapUnavailable) disableMapButtons();
       if (!map) return;
+      if (activeInfoWindow) { activeInfoWindow.close(); activeInfoWindow = null; }
       markers.forEach((marker) => { if (marker) marker.remove(); });
       markers = places.map((place, index) => {
         if (place.lat === null || place.lon === null) return null;
@@ -2302,17 +2332,37 @@
           const position = new kakao.maps.LatLng(place.lat, place.lon);
           const marker = new kakao.maps.Marker({position});
           marker.setMap(map);
-          const name = document.createElement('div');
-          name.style.padding = '6px 10px';
+          const box = document.createElement('div');
+          box.style.padding = '7px 11px';
+          box.style.color = '#0f241f';
+          box.style.maxWidth = '230px';
+          const name = document.createElement('strong');
+          name.style.display = 'block';
           name.style.fontWeight = '700';
-          name.style.fontSize = '12px';
+          name.style.fontSize = '12.5px';
+          name.style.lineHeight = '1.35';
           name.textContent = place.name;
-          const info = new kakao.maps.InfoWindow({content: name});
-          kakao.maps.event.addListener(marker, 'click', () => { highlightCard(index); info.open(map, marker); });
+          box.appendChild(name);
+          if (place.area || place.distance_km != null) {
+            const meta = document.createElement('span');
+            meta.style.display = 'block';
+            meta.style.marginTop = '3px';
+            meta.style.fontSize = '11px';
+            meta.style.color = '#475569';
+            meta.textContent = [place.distance_km != null ? `${place.distance_km}km` : '', place.area || ''].filter(Boolean).join(' · ');
+            box.appendChild(meta);
+          }
+          const info = new kakao.maps.InfoWindow({content: box});
+          const openInfo = () => {
+            if (activeInfoWindow && activeInfoWindow !== info) activeInfoWindow.close();
+            info.open(map, marker);
+            activeInfoWindow = info;
+          };
+          kakao.maps.event.addListener(marker, 'click', () => { highlightCard(index); openInfo(); });
           return {
             getLatLng: () => marker.getPosition(),
-            openPopup: () => info.open(map, marker),
-            remove: () => { info.close(); marker.setMap(null); }
+            openPopup: openInfo,
+            remove: () => { if (activeInfoWindow === info) activeInfoWindow = null; info.close(); marker.setMap(null); }
           };
         }
         const popup = document.createElement('div');
@@ -2346,8 +2396,11 @@
       if (window.innerWidth <= 760) document.getElementById('map').scrollIntoView({behavior: 'smooth'});
     }
     if ({{ (kakao_map_key|length > 0)|tojson }}) {
-      if (window.kakao && window.kakao.maps) kakao.maps.load(initKakaoMap);
-      else document.getElementById('map-note').textContent = '카카오 지도를 불러오지 못했어요. 앱 키와 등록 도메인을 확인해 주세요.';
+      if (window.kakao && window.kakao.maps) {
+        let loaded = false;
+        const timer = setTimeout(() => { if (!loaded) fallbackToLeaflet(); }, 6000);
+        kakao.maps.load(() => { loaded = true; clearTimeout(timer); initKakaoMap(); });
+      } else fallbackToLeaflet();
     } else initLeafletMap();
     window.addEventListener('parking:operation', (event) => {
       const operation = event.detail;
