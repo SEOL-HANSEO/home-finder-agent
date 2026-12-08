@@ -1327,13 +1327,13 @@ class JointReviewImprovementTests(unittest.TestCase):
 
             with (
                 patch("ai_assistant.setting", side_effect=lambda k: {"GEMINI_API_KEY": "k", "GEMINI_FREE_TIER_CONFIRMED": "true"}.get(k, "")),
-                patch("ai_assistant.urlopen", side_effect=[_HTTPError("https://x", 404, "not found", {}, None), _Resp()]) as u_mock,
+                patch("ai_assistant.urlopen", side_effect=[_HTTPError("https://x", 503, "high demand", {}, None), _Resp()]) as u_mock,
             ):
                 ans = ai_assistant.respond("안녕", [])
                 self.assertEqual(ans["reply"], "안녕")
                 self.assertEqual(u_mock.call_count, 2)
-                self.assertIn("gemini-3.1-flash-lite-preview", u_mock.call_args_list[1].args[0].full_url)
-                self.assertEqual(ai_assistant._active_model, "gemini-3.1-flash-lite-preview")
+                self.assertIn("gemini-3-flash-preview", u_mock.call_args_list[1].args[0].full_url)
+                self.assertEqual(ai_assistant._active_model, "gemini-3-flash-preview")
         finally:
             ai_assistant._active_model = prev_active
 
