@@ -1,0 +1,496 @@
+<style>
+  .parking-chat {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 2000;
+    font: 14px/1.55 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', system-ui, sans-serif;
+    color: #0f241f;
+  }
+  .parking-chat * { box-sizing: border-box; }
+  .parking-chat [hidden] { display: none !important; }
+  .parking-chat button { cursor: pointer; font: inherit; }
+
+  .parking-chat .chat-launch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 13px 20px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 999px;
+    background: linear-gradient(135deg, #059669 0%, #046c4e 100%);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    box-shadow: 0 14px 32px -6px rgba(4, 108, 78, 0.48), 0 4px 12px rgba(4, 108, 78, 0.22);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s;
+  }
+  .parking-chat .chat-launch:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 36px -6px rgba(4, 108, 78, 0.56);
+    background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+  }
+
+  .parking-chat .chat-window {
+    width: min(392px, calc(100vw - 28px));
+    height: min(600px, calc(100dvh - 108px));
+    min-height: 320px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border: 1px solid #d5e4dc;
+    border-radius: 24px;
+    overflow: hidden;
+    box-shadow: 0 28px 68px -14px rgba(10, 41, 34, 0.32), 0 8px 20px -6px rgba(10, 41, 34, 0.12);
+    animation: chat-pop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes chat-pop {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .parking-chat .chat-header {
+    padding: 16px 18px;
+    background: linear-gradient(135deg, #0b392d 0%, #092921 100%);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .parking-chat .chat-header-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .parking-chat .chat-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #34d399;
+    box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.26);
+    flex: none;
+  }
+  .parking-chat .chat-header strong { font-size: 15px; font-weight: 800; letter-spacing: -0.02em; }
+  .parking-chat .chat-header small { display: block; margin-top: 3px; color: #b7dfd0; font-size: 11.5px; }
+  .parking-chat .chat-close {
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 50%;
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 20px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    transition: background-color 0.18s;
+  }
+  .parking-chat .chat-close:hover { background: rgba(255, 255, 255, 0.24); }
+
+  .parking-chat .chat-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px;
+    background: #f4f8f6;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .parking-chat .chat-bubble {
+    max-width: 90%;
+    margin: 0;
+    padding: 11px 14px;
+    border-radius: 16px 16px 16px 5px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: #ffffff;
+    color: #16332a;
+    border: 1px solid #dfeae4;
+    box-shadow: 0 2px 6px rgba(10, 41, 34, 0.04);
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .parking-chat .chat-bubble.user {
+    margin-left: auto;
+    border-radius: 16px 16px 5px 16px;
+    background: linear-gradient(135deg, #059669 0%, #057a55 100%);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 6px 14px -4px rgba(5, 122, 85, 0.35);
+  }
+  .parking-chat .chat-bubble small {
+    display: block;
+    color: #46665b;
+    margin-top: 7px;
+    padding: 7px 10px;
+    border-radius: 10px;
+    background: #f2f8f5;
+    border: 1px solid #dfece6;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .parking-chat .chat-bubble a {
+    display: inline-block;
+    margin-top: 6px;
+    color: #057a55;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .parking-chat .chat-confirm-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .parking-chat .chat-confirm-btn {
+    padding: 7px 12px;
+    border-radius: 10px;
+    border: 1px solid #057a55;
+    background: #057a55;
+    color: #ffffff;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .parking-chat .chat-confirm-btn.is-cancel {
+    background: transparent;
+    color: #344e47;
+    border-color: #c2d6cc;
+  }
+  .parking-chat .chat-confirm-btn:disabled { opacity: 0.55; cursor: wait; }
+  .parking-chat .chat-loading {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    width: fit-content;
+    color: #4f6c61;
+  }
+  .parking-chat .chat-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid #d1e6dc;
+    border-top-color: #057a55;
+    border-radius: 50%;
+    animation: chat-spin 0.8s linear infinite;
+  }
+  @keyframes chat-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .parking-chat .chat-spinner { animation-duration: 2s; }
+    .parking-chat .chat-window { animation: none; }
+  }
+
+  .parking-chat .chat-suggestions {
+    display: flex;
+    gap: 6px;
+    padding: 10px 14px 4px;
+    overflow-x: auto;
+    background: #ffffff;
+    border-top: 1px solid #e7f0eb;
+    scrollbar-width: none;
+  }
+  .parking-chat .chat-suggestions::-webkit-scrollbar { display: none; }
+  .parking-chat .chat-chip {
+    flex: none;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #d2e4db;
+    background: #f5faf7;
+    color: #214c3d;
+    font-size: 11.5px;
+    font-weight: 600;
+    transition: background-color 0.16s, border-color 0.16s;
+  }
+  .parking-chat .chat-chip:hover { background: #e4f5ec; border-color: #057a55; }
+
+  .parking-chat .chat-disclosure {
+    margin: 0;
+    padding: 6px 14px 0;
+    color: #637c72;
+    font-size: 10.5px;
+    line-height: 1.45;
+    background: #ffffff;
+  }
+  .parking-chat .chat-compose {
+    display: flex;
+    gap: 8px;
+    padding: 10px 12px 12px;
+    background: #ffffff;
+  }
+  .parking-chat .chat-compose input {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    height: 44px;
+    padding: 0 13px;
+    border: 1.5px solid #cde0d6;
+    border-radius: 12px;
+    background: #f7fbf9;
+    color: #0f241f;
+    font: inherit;
+    font-size: 13.5px;
+    transition: border-color 0.18s, background-color 0.18s;
+  }
+  .parking-chat .chat-compose input:focus {
+    background: #ffffff;
+    border-color: #057a55;
+    outline: none;
+  }
+  .parking-chat .chat-compose button {
+    width: auto;
+    height: 44px;
+    margin: 0;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #059669 0%, #047857 100%);
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .parking-chat .chat-compose button:disabled { opacity: 0.55; cursor: wait; }
+  .parking-chat :focus-visible { outline: 3px solid #34d399; outline-offset: 2px; }
+
+  /* Dark Mode for Floating Chat */
+  [data-theme="dark"] .parking-chat { color: #ebf5f0; }
+  [data-theme="dark"] .parking-chat .chat-launch {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    color: #052017;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 14px 32px -6px rgba(16, 185, 129, 0.42);
+  }
+  [data-theme="dark"] .parking-chat .chat-window {
+    background: #121f1c;
+    border-color: #27423a;
+    box-shadow: 0 28px 72px -12px rgba(0, 0, 0, 0.72);
+  }
+  [data-theme="dark"] .parking-chat .chat-log { background: #0d1714; }
+  [data-theme="dark"] .parking-chat .chat-bubble {
+    background: #172924;
+    color: #e6f4ee;
+    border-color: #27423a;
+  }
+  [data-theme="dark"] .parking-chat .chat-bubble.user {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    color: #052017;
+    border-color: transparent;
+  }
+  [data-theme="dark"] .parking-chat .chat-bubble small {
+    background: #11201c;
+    border-color: #243d35;
+    color: #b4d0c5;
+  }
+  [data-theme="dark"] .parking-chat .chat-bubble a { color: #6ee7b7; }
+  [data-theme="dark"] .parking-chat .chat-confirm-btn { background: #34d399; border-color: #34d399; color: #052017; }
+  [data-theme="dark"] .parking-chat .chat-confirm-btn.is-cancel { background: transparent; color: #cbe0d6; border-color: #325046; }
+  [data-theme="dark"] .parking-chat .chat-loading { color: #9ebcb0; }
+  [data-theme="dark"] .parking-chat .chat-spinner { border-color: #27423a; border-top-color: #34d399; }
+  [data-theme="dark"] .parking-chat .chat-suggestions,
+  [data-theme="dark"] .parking-chat .chat-disclosure,
+  [data-theme="dark"] .parking-chat .chat-compose {
+    background: #121f1c;
+    border-color: #233a33;
+  }
+  [data-theme="dark"] .parking-chat .chat-chip {
+    background: #182b26;
+    border-color: #2b473e;
+    color: #cde3da;
+  }
+  [data-theme="dark"] .parking-chat .chat-chip:hover { background: #213c34; border-color: #34d399; }
+  [data-theme="dark"] .parking-chat .chat-disclosure { color: #87a69a; }
+  [data-theme="dark"] .parking-chat .chat-compose input {
+    background: #0d1714;
+    border-color: #2d4a41;
+    color: #ebf5f0;
+  }
+  [data-theme="dark"] .parking-chat .chat-compose input:focus { border-color: #34d399; }
+  [data-theme="dark"] .parking-chat .chat-compose button {
+    background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    color: #052017;
+  }
+
+  @media (max-width: 600px) { .parking-chat { right: 14px; bottom: 14px; } }
+</style>
+<aside class="parking-chat" aria-label="AI 주차장 도우미">
+  <section class="chat-window" id="floating-chat-window" aria-label="AI 주차장 대화" hidden>
+    <div class="chat-header">
+      <div>
+        <div class="chat-header-title"><span class="chat-status-dot" aria-hidden="true"></span><strong>AI 주차장 도우미</strong></div>
+        <small>어느 화면에서나 이어서 대화해요</small>
+      </div>
+      <button class="chat-close" id="floating-chat-close" type="button" aria-label="대화창 닫기">×</button>
+    </div>
+    <div class="chat-log" id="floating-chat-log" role="log" aria-live="polite"></div>
+    <div class="chat-suggestions" aria-label="추천 질문">
+      <button type="button" class="chat-chip" data-chat-prompt="서울역 근처 무료 주차장 찾아줘">서울역 근처 찾기</button>
+      <button type="button" class="chat-chip" data-chat-prompt="찜 목록 보여줘">찜 목록 보기</button>
+      <button type="button" class="chat-chip" data-chat-prompt="다크 모드로 바꿔줘">다크 모드 전환</button>
+    </div>
+    <p class="chat-disclosure">예: 울산 주차장 찾아서 찜해줘 · 찜 목록 보여줘 · 1번 찜 해제해줘</p>
+    <p class="chat-disclosure">비로그인 하루 3회 · 로그인 회원 하루 5회 · 관리자는 전체 AI 이용 한도 내에서 무제한 · 대화와 검색 결과는 Google Gemini에 전송되며, 검색 위치 확인에는 외부 지도 서비스가 사용됩니다.</p>
+    <form class="chat-compose" id="floating-chat-form" action="{{ url_for('parking_demo.assistant') }}" method="post">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <input name="message" maxlength="500" required aria-label="메시지" placeholder="예: 서울역 근처 무료 주차장">
+      <button type="submit">보내기</button>
+    </form>
+  </section>
+  <button type="button" class="chat-launch" id="floating-chat-launch" aria-controls="floating-chat-window" aria-expanded="false">✦ AI 주차장 도우미</button>
+</aside>
+<script>
+(() => {
+  const windowEl = document.getElementById('floating-chat-window');
+  const launch = document.getElementById('floating-chat-launch');
+  const close = document.getElementById('floating-chat-close');
+  const log = document.getElementById('floating-chat-log');
+  const form = document.getElementById('floating-chat-form');
+  const storageKey = 'parking-chat-v1';
+  const adminConfirmUrl = {{ url_for('parking_demo.confirm_chat_admin_action') | tojson }};
+  const loginFavorite = {{ login_favorite_feedback | default(none) | tojson }};
+  const loginFavoriteError = {{ login_favorite_error | default(none) | tojson }};
+  let state = {open: false, messages: []};
+  try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); if (saved && Array.isArray(saved.messages)) state = {open: !!saved.open, messages: saved.messages.slice(-16)}; } catch (_) {}
+  if (loginFavorite) { state.open = true; state.messages.push({role: 'assistant', text: `${loginFavorite.place_name} · 첫 결과: ${loginFavorite.result_label} · 선택한 행동: ${loginFavorite.next_action}`}); }
+  if (loginFavoriteError) { state.open = true; state.messages.push({role: 'assistant', text: loginFavoriteError}); }
+  function save() { try { sessionStorage.setItem(storageKey, JSON.stringify({open: state.open, messages: state.messages.filter((entry) => !entry.pending)})); } catch (_) {} }
+  function render(persist = true) {
+    windowEl.hidden = !state.open;
+    launch.setAttribute('aria-expanded', String(state.open));
+    log.replaceChildren();
+    if (!state.messages.length) {
+      const welcome = document.createElement('div'); welcome.className = 'chat-bubble'; welcome.textContent = '안녕하세요! 목적지나 궁금한 주차 정보를 말씀해 주세요.'; log.appendChild(welcome);
+    }
+    state.messages.forEach((entry) => {
+      const bubble = document.createElement('div'); bubble.className = 'chat-bubble' + (entry.role === 'user' ? ' user' : '');
+      bubble.textContent = entry.text;
+      if (Array.isArray(entry.places)) entry.places.forEach((place) => { const detail = document.createElement('small'); detail.textContent = `${place.name} · ${place.distance_km}km · ${place.area}`; bubble.appendChild(detail); });
+      if (entry.link === 'https://www.data.go.kr/data/15012896/standard.do') { const link = document.createElement('a'); link.href = entry.link; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = ' 데이터 출처 열기 ↗'; bubble.appendChild(link); }
+      if (entry.admin_confirmation && entry.admin_confirmation.token) {
+        const actions = document.createElement('div'); actions.className = 'chat-confirm-actions';
+        const confirmBtn = document.createElement('button'); confirmBtn.type = 'button'; confirmBtn.className = 'chat-confirm-btn';
+        confirmBtn.textContent = entry.admin_confirmation.action_label + ' 확인';
+        const cancelBtn = document.createElement('button'); cancelBtn.type = 'button'; cancelBtn.className = 'chat-confirm-btn is-cancel';
+        cancelBtn.textContent = '취소';
+        const submitDecision = async (decision) => {
+          confirmBtn.disabled = true; cancelBtn.disabled = true;
+          const body = new FormData();
+          body.set('form_token', form.elements.form_token.value);
+          body.set('confirm_token', entry.admin_confirmation.token);
+          body.set('decision', decision);
+          try {
+            const response = await fetch(adminConfirmUrl, {method: 'POST', body});
+            const data = await response.json().catch(() => ({}));
+            delete entry.admin_confirmation;
+            state.messages.push({role: 'assistant', text: data.message || '요청을 처리하지 못했습니다.'});
+            state.messages = state.messages.slice(-16);
+            render();
+            if (data.admin_changed && window.location.pathname === {{ url_for('parking_demo.admin') | tojson }}) {
+              window.location.assign({{ url_for('parking_demo.admin') | tojson }});
+            }
+          } catch (_) {
+            state.messages.push({role: 'assistant', text: '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'});
+            confirmBtn.disabled = false; cancelBtn.disabled = false;
+            render();
+          }
+        };
+        confirmBtn.addEventListener('click', () => submitDecision('confirm'));
+        cancelBtn.addEventListener('click', () => submitDecision('cancel'));
+        actions.append(confirmBtn, cancelBtn);
+        bubble.appendChild(actions);
+      }
+      log.appendChild(bubble);
+    });
+    log.scrollTop = log.scrollHeight;
+    if (persist) save();
+  }
+  function showLoading() {
+    const indicator = document.createElement('div');
+    indicator.className = 'chat-bubble chat-loading';
+    indicator.setAttribute('role', 'status');
+    indicator.setAttribute('aria-label', 'AI가 답변을 준비하고 있습니다');
+    const spinner = document.createElement('span'); spinner.className = 'chat-spinner'; spinner.setAttribute('aria-hidden', 'true');
+    const label = document.createElement('span'); label.textContent = 'AI가 답변을 준비하고 있어요…';
+    indicator.append(spinner, label);
+    log.appendChild(indicator);
+    log.scrollTop = log.scrollHeight;
+    return indicator;
+  }
+  document.querySelectorAll('[data-chat-prompt]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      form.elements.message.value = chip.dataset.chatPrompt;
+      form.elements.message.focus();
+    });
+  });
+  launch.addEventListener('click', () => { state.open = !state.open; render(); if (state.open) form.elements.message.focus(); });
+  close.addEventListener('click', () => { state.open = false; render(); launch.focus(); });
+  document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && state.open) { state.open = false; render(); launch.focus(); } });
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button'); const input = form.elements.message; const body = new FormData(form);
+    const originalButtonText = button.textContent;
+    const userEntry = {role: 'user', text: input.value, pending: true};
+    state.messages.push(userEntry); state.messages = state.messages.slice(-16); input.value = ''; button.disabled = true; button.textContent = '응답 중…'; render(false);
+    const loading = showLoading();
+    try {
+      const response = await fetch(form.action, {method: 'POST', body});
+      const isJson = (response.headers.get('content-type') || '').includes('application/json');
+      const data = isJson ? await response.json().catch(() => null) : null;
+      if (data && data.safety_blocked) userEntry.text = '[보안 필터로 차단된 메시지]';
+      if (data && typeof data.message === 'string') delete userEntry.pending;
+      const payload = data || {};
+      if (payload.admin_confirmation) state.messages.forEach((entry) => { delete entry.admin_confirmation; });
+      let text = payload.message || (response.status === 429 ? '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.' : '응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      if (Number.isInteger(payload.remaining)) text += `\n오늘 남은 횟수: ${payload.remaining}회`;
+      state.messages.push({role: 'assistant', text, places: payload.places || [], link: payload.link || '', admin_confirmation: payload.admin_confirmation || null});
+      if (payload.theme === 'dark' || payload.theme === 'light') {
+        document.documentElement.dataset.theme = payload.theme;
+        try { localStorage.setItem('parking-theme', payload.theme); } catch (_) {}
+        window.dispatchEvent(new CustomEvent('parking:theme'));
+      }
+      if (payload.preferences) window.dispatchEvent(new CustomEvent('parking:preferences', {detail: payload.preferences}));
+      if (payload.favorites_changed) {
+        window.dispatchEvent(new CustomEvent('parking:favorites', {detail: payload.favorite_feedback || null}));
+        if (!document.getElementById('favorite-list')) {
+          if (payload.favorite_feedback) try { sessionStorage.setItem('parking-pending-favorite', JSON.stringify(payload.favorite_feedback)); } catch (_) {}
+          payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }} + '#favorite-heading';
+        }
+      }
+      if (payload.search) {
+        if (document.getElementById('results-body')) window.dispatchEvent(new CustomEvent('parking:search', {detail: payload.search}));
+        else if (!payload.navigate) payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
+      }
+      const operation = payload.open_favorites ? {type: 'favorites'} : Number.isInteger(payload.map_index) ? {type: 'map_select', value: payload.map_index} : payload.map_zoom ? {type: 'map_zoom', value: payload.map_zoom} : payload.guide ? {type: 'guide', value: payload.guide} : null;
+      if (operation) {
+        if (document.getElementById('results-body')) window.dispatchEvent(new CustomEvent('parking:operation', {detail: operation}));
+        else {
+          try { sessionStorage.setItem('parking-pending-operation', JSON.stringify(operation)); } catch (_) {}
+          payload.navigate = {{ url_for('parking_demo.parking', from_chat='1') | tojson }};
+        }
+      }
+      if (payload.admin_changed && window.location.pathname === {{ url_for('parking_demo.admin') | tojson }}) payload.navigate = {{ url_for('parking_demo.admin') | tojson }};
+      if (payload.navigate) { state.messages = state.messages.slice(-16); save(); window.location.assign(payload.navigate); }
+    } catch (_) { state.messages.push({role: 'assistant', text: '서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.'}); }
+    finally { loading.remove(); state.messages = state.messages.slice(-16); button.disabled = false; button.textContent = originalButtonText; render(); }
+  });
+  window.addEventListener('DOMContentLoaded', () => {
+    if (!document.getElementById('results-body')) return;
+    if (loginFavorite) window.dispatchEvent(new CustomEvent('parking:favorites', {detail: loginFavorite}));
+    try {
+      const pending = JSON.parse(sessionStorage.getItem('parking-pending-operation') || 'null');
+      sessionStorage.removeItem('parking-pending-operation');
+      if (pending) window.dispatchEvent(new CustomEvent('parking:operation', {detail: pending}));
+      const favorite = JSON.parse(sessionStorage.getItem('parking-pending-favorite') || 'null');
+      sessionStorage.removeItem('parking-pending-favorite');
+      if (favorite) window.dispatchEvent(new CustomEvent('parking:favorites', {detail: favorite}));
+    } catch (_) {}
+  });
+  render();
+})();
+</script>

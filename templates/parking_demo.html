@@ -1,0 +1,2487 @@
+<!doctype html>
+<html lang="ko">
+<script>
+  try {
+    const savedTheme = localStorage.getItem('parking-theme');
+    document.documentElement.dataset.theme = savedTheme === 'dark' ? 'dark' : 'light';
+  } catch (error) { document.documentElement.dataset.theme = 'light'; }
+</script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>무료주차장 찾기</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,500;0,9..40,700;0,9..40,800;1,9..40,500&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  {% if kakao_map_key %}<script defer src="https://dapi.kakao.com/v2/maps/sdk.js?appkey={{ kakao_map_key | urlencode }}&autoload=false"></script>{% else %}<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">{% endif %}
+  {% if not kakao_map_key %}<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>{% endif %}
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f3f7f5;
+      --bg-mesh-1: rgba(16, 185, 129, 0.11);
+      --bg-mesh-2: rgba(14, 116, 144, 0.08);
+      --surface: #ffffff;
+      --surface-elevated: #ffffff;
+      --surface-soft: #f6faf8;
+      --surface-subtle: #edf5f1;
+      --header-bg: rgba(255, 255, 255, 0.84);
+      --ink: #0f241f;
+      --ink-secondary: #344e47;
+      --muted: #5c756d;
+      --muted-light: #7c948c;
+      --line: #dbe7e1;
+      --line-strong: #c2d6cc;
+      --accent: #057a55;
+      --accent-hover: #046345;
+      --accent-bright: #10b981;
+      --accent-soft: #e6f7f0;
+      --accent-soft-ink: #046c4e;
+      --accent-glow: rgba(5, 122, 85, 0.16);
+      --deep: #0b2e26;
+      --deep-2: #124236;
+      --warn-bg: #fff6e8;
+      --warn-line: #f3d29b;
+      --warn-ink: #8a4310;
+      --fav-bg: #fef9e7;
+      --fav-line: #f2d57e;
+      --fav-ink: #8c5a08;
+      --radius-sm: 10px;
+      --radius-md: 14px;
+      --radius-lg: 22px;
+      --radius-xl: 26px;
+      --shadow-xs: 0 1px 2px rgba(11, 46, 38, 0.04);
+      --shadow-sm: 0 4px 14px rgba(11, 46, 38, 0.05);
+      --shadow-md: 0 14px 36px -8px rgba(11, 46, 38, 0.08), 0 4px 12px -4px rgba(11, 46, 38, 0.04);
+      --shadow-lg: 0 24px 56px -14px rgba(11, 46, 38, 0.12);
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font-sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-num: 'DM Sans', 'Pretendard Variable', sans-serif;
+    }
+
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0b1412;
+      --bg-mesh-1: rgba(16, 185, 129, 0.12);
+      --bg-mesh-2: rgba(20, 184, 166, 0.08);
+      --surface: #121f1c;
+      --surface-elevated: #162622;
+      --surface-soft: #172824;
+      --surface-subtle: #1c312b;
+      --header-bg: rgba(15, 27, 24, 0.84);
+      --ink: #ebf5f0;
+      --ink-secondary: #cbe0d6;
+      --muted: #93afa4;
+      --muted-light: #718f83;
+      --line: #233a33;
+      --line-strong: #325046;
+      --accent: #34d399;
+      --accent-hover: #4adeaa;
+      --accent-bright: #5eead4;
+      --accent-soft: rgba(52, 211, 153, 0.14);
+      --accent-soft-ink: #6ee7b7;
+      --accent-glow: rgba(52, 211, 153, 0.22);
+      --deep: #0d2b23;
+      --deep-2: #144135;
+      --warn-bg: #312316;
+      --warn-line: #5b3e22;
+      --warn-ink: #ffd29d;
+      --fav-bg: rgba(251, 191, 36, 0.14);
+      --fav-line: rgba(251, 191, 36, 0.36);
+      --fav-ink: #fcd34d;
+      --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+      --shadow-sm: 0 6px 18px rgba(0, 0, 0, 0.26);
+      --shadow-md: 0 18px 42px -10px rgba(0, 0, 0, 0.45);
+      --shadow-lg: 0 28px 64px -14px rgba(0, 0, 0, 0.6);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(ellipse 70% 42% at 12% -4%, var(--bg-mesh-1), transparent 65%),
+        radial-gradient(ellipse 55% 38% at 92% 4%, var(--bg-mesh-2), transparent 62%);
+      background-repeat: no-repeat;
+      color: var(--ink);
+      font: 15px/1.6 var(--font-sans);
+      letter-spacing: -0.015em;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: clip;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; }
+    h1, h2, h3, p { margin: 0; }
+    :focus-visible { outline: 3px solid var(--accent-bright); outline-offset: 2px; border-radius: 6px; }
+
+    /* Top Ribbon */
+    .topbar {
+      background: linear-gradient(90deg, #0a2922 0%, #113c31 55%, #0d322b 100%);
+      color: #cbe7dc;
+      font-size: 12px;
+      font-weight: 500;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .topbar-inner, .header-inner, main, .footer-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding-left: 28px;
+      padding-right: 28px;
+    }
+    .topbar-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 7px;
+      padding-bottom: 7px;
+      gap: 12px;
+    }
+    .topbar-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
+      flex: none;
+    }
+
+    /* Sticky Frosted Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 600;
+      background: var(--header-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--line);
+      transition: background-color 0.2s var(--ease), border-color 0.2s var(--ease);
+    }
+    .header-inner {
+      min-height: 74px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      gap: 13px;
+      align-items: center;
+      text-decoration: none;
+    }
+    .brand-mark {
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #059669 0%, #046c4e 100%);
+      color: #fff;
+      font: 800 22px/1 var(--font-num);
+      box-shadow: 0 8px 20px -4px rgba(5, 122, 85, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+      transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+    }
+    .brand:hover .brand-mark {
+      transform: translateY(-1px) scale(1.03);
+      box-shadow: 0 12px 24px -4px rgba(5, 122, 85, 0.5);
+    }
+    .brand-title {
+      display: flex;
+      flex-direction: column;
+      font-size: 17px;
+      line-height: 1.25;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+    }
+    .brand-title small {
+      color: var(--muted);
+      letter-spacing: 0.14em;
+      font: 700 9.5px/1 var(--font-num);
+      margin-top: 3px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    button {
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.15s var(--ease), box-shadow 0.18s var(--ease), color 0.18s var(--ease);
+    }
+    button:hover:not(:disabled) {
+      background: var(--surface-subtle);
+      border-color: var(--accent);
+    }
+    button:active:not(:disabled) { transform: translateY(1px); }
+
+    .theme-toggle {
+      min-width: 112px;
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12.5px;
+      background: var(--surface-soft);
+      border-color: var(--line);
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .account {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .account strong {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-secondary);
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+    }
+    .account button, .account a {
+      font-size: 12.5px;
+      padding: 8px 14px;
+      border-radius: 999px;
+    }
+    .account a {
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      font-weight: 700;
+      text-decoration: none;
+      transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.15s var(--ease);
+    }
+    .account a:hover { background: var(--surface-subtle); border-color: var(--accent); }
+    .account a:last-child {
+      color: #fff;
+      background: linear-gradient(135deg, #059669 0%, #057a55 100%);
+      border-color: transparent;
+      box-shadow: 0 6px 16px -4px rgba(5, 122, 85, 0.38);
+    }
+    .account a:last-child:hover {
+      background: linear-gradient(135deg, #047857 0%, #046345 100%);
+      transform: translateY(-1px);
+    }
+    [data-theme="dark"] .account a:last-child {
+      color: #062119;
+      background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    }
+
+    /* Main Layout */
+    main {
+      padding-top: 24px;
+      padding-bottom: 72px;
+    }
+    .sub-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .breadcrumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--muted-light);
+    }
+    .breadcrumb strong { color: var(--ink-secondary); font-weight: 700; }
+    .account-id-details {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .account-id-details summary { cursor: pointer; font-weight: 600; }
+    .account-id-details code {
+      display: inline-block;
+      margin-top: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      overflow-wrap: anywhere;
+    }
+
+    /* Editorial Hero */
+    .heading {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      margin: 26px 0 30px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font: 700 11.5px/1 var(--font-num);
+      letter-spacing: 0.08em;
+      border: 1px solid rgba(5, 122, 85, 0.14);
+    }
+    [data-theme="dark"] .eyebrow { border-color: rgba(52, 211, 153, 0.24); }
+    .heading h1 {
+      font-size: clamp(32px, 4.4vw, 54px);
+      line-height: 1.16;
+      font-weight: 800;
+      letter-spacing: -0.038em;
+      word-break: keep-all;
+    }
+    .heading h1 span {
+      background: linear-gradient(120deg, #057a55 0%, #0d9488 65%, #10b981 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    [data-theme="dark"] .heading h1 span {
+      background: linear-gradient(120deg, #6ee7b7 0%, #34d399 55%, #2dd4bf 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .heading p {
+      max-width: 520px;
+      color: var(--muted);
+      margin-top: 14px;
+      font-size: 15.5px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+    .data-source {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--ink-secondary);
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 9px 15px;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      box-shadow: var(--shadow-xs);
+      transition: border-color 0.18s var(--ease), transform 0.18s var(--ease), color 0.18s var(--ease);
+    }
+    .data-source:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    /* Bento Dashboard Head */
+    .dashboard-head {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 290px;
+      gap: 18px;
+      align-items: stretch;
+    }
+    .search-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--shadow-md);
+      padding: 26px 28px 24px;
+      position: relative;
+      overflow: hidden;
+    }
+    .search-box::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 3px;
+      background: linear-gradient(90deg, #059669 0%, #0d9488 50%, #34d399 100%);
+    }
+    .search-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    .search-heading h2 {
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .mode {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .fields {
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) minmax(150px, 1fr) minmax(110px, 0.65fr) auto;
+      gap: 12px;
+      align-items: end;
+    }
+    .fields.has-save {
+      grid-template-columns: minmax(0, 2fr) minmax(140px, 1fr) minmax(105px, 0.65fr) auto auto;
+    }
+    label {
+      display: block;
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 700;
+      margin: 0 0 7px;
+    }
+    input:not([type=hidden]):not([type=checkbox]), select {
+      width: 100%;
+      height: 48px;
+      border: 1.5px solid var(--line-strong);
+      border-radius: 12px;
+      padding: 0 14px;
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 14.5px;
+      transition: border-color 0.18s var(--ease), box-shadow 0.18s var(--ease), background-color 0.18s var(--ease);
+    }
+    input:not([type=hidden]):not([type=checkbox]):hover, select:hover {
+      border-color: var(--accent);
+    }
+    input:not([type=hidden]):not([type=checkbox]):focus, select:focus {
+      background: var(--surface);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-glow);
+    }
+    input::placeholder { color: var(--muted-light); }
+    .fields .location input::placeholder { color: var(--muted); }
+    .fields button { height: 48px; border-radius: 12px; }
+    .fields :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .primary {
+      color: #fff;
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      border: 0;
+      min-width: 136px;
+      padding: 0 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      box-shadow: 0 10px 22px -6px rgba(5, 122, 85, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+    .primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #047857 0%, #065f46 100%);
+      box-shadow: 0 14px 26px -6px rgba(5, 122, 85, 0.56);
+      transform: translateY(-1px);
+    }
+    [data-theme="dark"] .primary {
+      background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+      color: #052017;
+      box-shadow: 0 10px 24px -6px rgba(16, 185, 129, 0.38);
+    }
+    [data-theme="dark"] .primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #6ee7b7 0%, #34d399 100%);
+    }
+    #parking-search-form .primary[aria-disabled="true"] {
+      cursor: wait;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      border: 1px solid var(--line-strong);
+      box-shadow: none;
+      transform: none;
+    }
+    .save {
+      white-space: nowrap;
+      padding: 0 15px;
+      background: var(--surface);
+      color: var(--ink-secondary);
+    }
+
+    /* Quick preset chips */
+    .quick-picks {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 14px;
+    }
+    .quick-picks-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+    .quick-chip {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .quick-chip:hover {
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      border-color: var(--accent);
+    }
+
+    .search-status { margin-top: 10px; color: var(--accent-soft-ink); font-size: 13px; font-weight: 600; }
+    .search-status:empty { margin-top: 0; }
+    .info-line { color: var(--muted); font-size: 12.5px; margin-top: 12px; line-height: 1.55; }
+    .message {
+      margin-top: 16px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      color: var(--accent-soft-ink);
+      background: var(--accent-soft);
+      border: 1px solid rgba(5, 122, 85, 0.16);
+      font-size: 13.5px;
+      font-weight: 500;
+    }
+    .search-error {
+      background: var(--warn-bg);
+      color: var(--warn-ink);
+      border-color: var(--warn-line);
+    }
+    .search-error p + p { margin-top: 5px; }
+    .result-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .search-error .result-actions, .empty .result-actions { margin-top: 14px; }
+    .empty .result-actions { justify-content: center; }
+    .result-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 8px 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: 11px;
+      background: var(--surface);
+      color: var(--accent-soft-ink);
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+    }
+    .result-action:hover { background: var(--accent-soft); border-color: var(--accent); }
+    .result-action[aria-disabled="true"] { cursor: wait; }
+
+    /* Emerald Telemetry Card */
+    .at-a-glance {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-xl);
+      padding: 24px;
+      background:
+        radial-gradient(circle at 88% 14%, rgba(52, 211, 153, 0.28) 0%, transparent 52%),
+        linear-gradient(155deg, #0c3b2e 0%, #092921 62%, #0d362d 100%);
+      color: #f0fdf8;
+      border: 1px solid rgba(110, 231, 183, 0.16);
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .at-a-glance::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(167, 243, 208, 0.14) 1px, transparent 1px);
+      background-size: 18px 18px;
+      pointer-events: none;
+      opacity: 0.45;
+    }
+    .at-a-glance > * { position: relative; z-index: 1; }
+    .glance-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .at-a-glance small {
+      font-size: 12px;
+      font-weight: 600;
+      color: #a7f3d0;
+      letter-spacing: 0.02em;
+    }
+    .glance-badge {
+      font: 700 10.5px/1 var(--font-num);
+      letter-spacing: 0.06em;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      border: 1px solid rgba(110, 231, 183, 0.28);
+      color: #6ee7b7;
+    }
+    .at-a-glance strong {
+      display: block;
+      margin: 4px 0 8px;
+      font: 800 42px/1 var(--font-num);
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+    }
+    .at-a-glance p {
+      color: #cbe8dc;
+      font-size: 12.5px;
+      line-height: 1.55;
+      word-break: keep-all;
+    }
+    .glance-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 12px;
+    }
+    .glance-pill {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #dcfce7;
+    }
+
+    /* Mobile Jump Bar */
+    .mobile-results { display: none; }
+    #results-heading, #parking-map-section { scroll-margin-top: 90px; }
+
+    /* Split Workspace: Results + Map */
+    .work-area {
+      display: grid;
+      grid-template-columns: 430px minmax(0, 1fr);
+      min-height: 580px;
+      margin-top: 20px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      background: var(--surface);
+      box-shadow: var(--shadow-lg);
+    }
+    .results-panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+      background: var(--surface);
+    }
+    .results-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 20px 22px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .results-title h2 {
+      font-size: 16.5px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .results-title span {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 26px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font: 700 12.5px/1 var(--font-num);
+      font-variant-numeric: tabular-nums;
+    }
+    .results-title span:empty { display: none; }
+    .notice {
+      padding: 11px 22px;
+      background: var(--accent-soft);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      border-bottom: 1px solid var(--line);
+      line-height: 1.5;
+    }
+    .notice strong { color: var(--accent-soft-ink); }
+    .results-body {
+      overflow-y: auto;
+      max-height: 620px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+    .empty {
+      padding: 64px 28px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 13.5px;
+      word-break: keep-all;
+    }
+    .empty-icon {
+      margin: 0 auto 18px;
+      width: 56px;
+      height: 56px;
+      display: grid;
+      place-items: center;
+      border-radius: 18px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font: 800 24px/1 var(--font-num);
+      box-shadow: inset 0 0 0 1px rgba(5, 122, 85, 0.14);
+    }
+    .empty strong {
+      display: block;
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+    .empty a { color: var(--accent); font-weight: 700; }
+
+    /* Parking Result Cards */
+    .places {
+      list-style: none;
+      margin: 0;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .place-card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+      overflow: hidden;
+      transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease), background-color 0.2s var(--ease), transform 0.18s var(--ease);
+    }
+    .place-card:hover {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-sm);
+    }
+    .place-card.is-active {
+      border-color: var(--accent);
+      background: var(--surface-soft);
+      box-shadow: 0 0 0 2px var(--accent-glow), var(--shadow-sm);
+    }
+    .place {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border: 0;
+      border-radius: 0;
+      padding: 16px 16px 12px;
+      background: transparent;
+    }
+    .place:hover:not(:disabled) { background: transparent; border-color: transparent; }
+    .place:active:not(:disabled) { transform: none; }
+    .place:disabled { cursor: default; opacity: 0.78; }
+    .place-heading {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .place-name-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      min-width: 0;
+    }
+    .place-rank {
+      flex: none;
+      display: inline-grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font: 800 12px/1 var(--font-num);
+      margin-top: 1px;
+    }
+    .place-card.is-active .place-rank {
+      background: var(--accent);
+      color: #fff;
+    }
+    [data-theme="dark"] .place-card.is-active .place-rank { color: #052017; }
+    .place strong {
+      font-size: 14.5px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--ink);
+      word-break: keep-all;
+    }
+    .free {
+      flex: none;
+      color: var(--accent-soft-ink);
+      background: var(--accent-soft);
+      border: 1px solid rgba(5, 122, 85, 0.14);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .place small {
+      display: block;
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 500;
+      margin-top: 8px;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+    .place-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: var(--surface-subtle);
+      color: var(--ink-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      line-height: 1.35;
+    }
+    .meta-pill.is-dist {
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font-family: var(--font-num);
+      font-weight: 700;
+    }
+    .place-footer {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 10px 16px 13px;
+      border-top: 1px dashed var(--line);
+      background: var(--surface-soft);
+    }
+    .favorite-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 700;
+      text-decoration: none;
+      margin: 0;
+      transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), color 0.18s var(--ease);
+    }
+    .favorite-action:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent-soft-ink);
+    }
+    .favorite-action[aria-pressed="true"] {
+      background: var(--fav-bg);
+      border-color: var(--fav-line);
+      color: var(--fav-ink);
+    }
+    a.favorite-action {
+      margin-left: auto;
+      color: var(--accent-soft-ink);
+      background: var(--accent-soft);
+      border-color: transparent;
+    }
+    a.favorite-action:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+    [data-theme="dark"] a.favorite-action:hover { color: #052017; }
+
+    /* Map Shell */
+    .map-shell {
+      position: relative;
+      background: #dfeae5;
+      min-height: 580px;
+    }
+    [data-theme="dark"] .map-shell { background: #13211e; }
+    #map { position: absolute; inset: 0; }
+    .map-note {
+      position: absolute;
+      z-index: 400;
+      top: 16px;
+      left: 16px;
+      max-width: calc(100% - 76px);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: var(--ink);
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(15, 36, 31, 0.1);
+      font-size: 12.5px;
+      font-weight: 600;
+      box-shadow: 0 8px 24px rgba(11, 46, 38, 0.14);
+    }
+    [data-theme="dark"] .map-note {
+      background: rgba(18, 31, 28, 0.9);
+      border-color: rgba(110, 231, 183, 0.2);
+      color: var(--ink);
+    }
+    [data-theme="dark"] .leaflet-tile-pane { filter: brightness(0.76) saturate(0.75) contrast(1.06); }
+    .leaflet-popup-content-wrapper {
+      border-radius: 14px !important;
+      box-shadow: 0 14px 32px rgba(11, 46, 38, 0.22) !important;
+      font-family: var(--font-sans) !important;
+    }
+    .leaflet-popup-content { margin: 12px 14px !important; font-size: 13px !important; line-height: 1.45 !important; }
+    .map-popup-title { display: block; font-size: 13.5px; font-weight: 800; color: #0f241f; }
+    .map-popup-meta { display: block; margin-top: 3px; font-size: 12px; color: #526b64; }
+
+    /* Favorites & Fee Alert Card */
+    .favorite-box {
+      margin-top: 26px;
+      padding: 28px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: var(--surface);
+      box-shadow: var(--shadow-sm);
+    }
+    .section-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .favorite-box h2 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .favorite-box > p, .section-head p {
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.6;
+      word-break: keep-all;
+    }
+    .favorite-box a {
+      color: var(--accent);
+      font-weight: 700;
+      text-decoration: none;
+      border-bottom: 1px solid currentColor;
+    }
+    .favorite-mode-bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+      padding: 12px 15px;
+      border-radius: 13px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .favorite-mode-bar strong {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font-size: 12px;
+    }
+    .favorite-command {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .favorite-command label {
+      margin: 0;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .favorite-command input { flex: 1; min-width: 200px; }
+    .favorite-command button { height: 48px; min-width: 96px; }
+    #favorite-status, #favorite-fee-status {
+      margin-top: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-soft-ink);
+    }
+    #favorite-status:empty, #favorite-fee-status:empty { margin-top: 0; }
+
+    /* Custom Switch Styling for Email Alert Toggle */
+    .email-alert-settings {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      margin-top: 18px;
+      padding: 16px 18px;
+      border-radius: 16px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+    }
+    .email-alert-settings label {
+      display: inline-flex;
+      gap: 12px;
+      align-items: center;
+      min-height: 44px;
+      margin: 0;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      cursor: pointer;
+    }
+    .email-alert-settings input[type="checkbox"] {
+      appearance: none;
+      -webkit-appearance: none;
+      position: relative;
+      width: 44px;
+      height: 26px;
+      border-radius: 999px;
+      background: var(--line-strong);
+      border: 0;
+      cursor: pointer;
+      transition: background-color 0.2s var(--ease);
+      flex: none;
+    }
+    .email-alert-settings input[type="checkbox"]::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+      transition: transform 0.2s var(--ease);
+    }
+    .email-alert-settings input[type="checkbox"]:checked {
+      background: var(--accent);
+    }
+    .email-alert-settings input[type="checkbox"]:checked::after {
+      transform: translateX(18px);
+    }
+    .email-alert-settings input[type="checkbox"]:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .email-alert-settings p {
+      flex-basis: 100%;
+      margin: 0;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    #email-alert-status {
+      color: var(--accent-soft-ink);
+      font-weight: 600;
+    }
+
+    .favorite-list {
+      list-style: none;
+      padding: 0;
+      margin: 18px 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .favorite-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--surface-soft);
+      transition: border-color 0.2s var(--ease), background-color 0.2s var(--ease);
+    }
+    .favorite-list li:hover { border-color: var(--line-strong); }
+    .favorite-list li.is-highlighted {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+    .favorite-list strong { font-size: 14.5px; color: var(--ink); }
+    .favorite-list small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+    .favorite-list .favorite-fee-alert {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-line);
+      color: var(--warn-ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .favorite-list button {
+      flex: none;
+      padding: 7px 13px;
+      font-size: 12px;
+      border-radius: 9px;
+      background: var(--surface);
+    }
+
+    .guest-fav-cta {
+      margin-top: 16px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--surface-soft);
+      border: 1px dashed var(--line-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .guest-fav-cta p { margin: 0; color: var(--ink-secondary); font-size: 14px; }
+    .guest-fav-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff !important;
+      border: 0 !important;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    [data-theme="dark"] .guest-fav-btn { color: #052017 !important; }
+
+    /* Interactive System Architecture Guide */
+    .service-guide {
+      margin-top: 56px;
+      padding-top: 36px;
+      border-top: 1px solid var(--line);
+    }
+    .service-guide h2 {
+      font-size: clamp(22px, 2.6vw, 28px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+    }
+    .guide-intro, .guide-note {
+      color: var(--muted);
+      margin-top: 8px;
+      font-size: 14.5px;
+      word-break: keep-all;
+    }
+    .flow-card {
+      --diagram-bg: var(--surface);
+      --diagram-surface: var(--surface-soft);
+      --diagram-line: var(--line);
+      --diagram-muted: var(--muted);
+      --diagram-accent: var(--accent);
+      margin-top: 22px;
+      padding: clamp(18px, 3vw, 28px);
+      border: 1px solid var(--diagram-line);
+      border-radius: var(--radius-xl);
+      background: var(--diagram-bg);
+      box-shadow: var(--shadow-md);
+    }
+    .flow-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .flow-scenarios {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+    }
+    .flow-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+    .flow-scenarios button, .flow-controls button {
+      min-width: 44px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+    .flow-scenarios button {
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+    }
+    .flow-scenarios button:hover {
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .flow-scenarios button[aria-pressed="true"] {
+      color: #fff;
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      box-shadow: 0 6px 14px -4px rgba(5, 122, 85, 0.45);
+    }
+    .flow-controls .flow-play {
+      color: #fff;
+      background: linear-gradient(135deg, #059669 0%, #047857 100%);
+      border-color: transparent;
+    }
+    [data-theme="dark"] .flow-scenarios button[aria-pressed="true"],
+    [data-theme="dark"] .flow-controls .flow-play {
+      color: #052017;
+      background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
+    }
+    .flow-controls button:disabled { opacity: 0.45; cursor: default; }
+    .flow-card button:focus-visible { outline: 3px solid var(--diagram-accent); outline-offset: 2px; }
+
+    .flow-board {
+      --board-bg: #081c18;
+      --board-node: rgba(20, 48, 41, 0.88);
+      --board-text: #f0fdf8;
+      --board-muted: #9bc2b3;
+      --board-signal: #5eead4;
+      position: relative;
+      isolation: isolate;
+      margin-top: 18px;
+      padding: clamp(16px, 2.8vw, 28px);
+      border-radius: 20px;
+      background-color: var(--board-bg);
+      background-image:
+        radial-gradient(circle at 18% 12%, rgba(16, 185, 129, 0.16), transparent 45%),
+        radial-gradient(circle at 82% 88%, rgba(45, 212, 191, 0.12), transparent 45%),
+        radial-gradient(rgba(148, 210, 189, 0.14) 1px, transparent 1px);
+      background-size: auto, auto, 22px 22px;
+      color: var(--board-text);
+      border: 1px solid rgba(94, 234, 212, 0.14);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .flow-diagram {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-areas: '. . geocode' 'browser server parking' 'maps worker account' 'gmail gmail gmail';
+      gap: 16px clamp(20px, 5vw, 64px);
+      align-items: center;
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+    .flow-node {
+      z-index: 1;
+      min-height: 88px;
+      min-width: 0;
+      padding: 13px 14px;
+      border: 1px solid rgba(110, 231, 183, 0.2);
+      border-radius: 14px;
+      background: var(--board-node);
+      backdrop-filter: blur(8px);
+      transition: border-color 0.25s var(--ease), background-color 0.25s var(--ease), box-shadow 0.25s var(--ease), transform 0.25s var(--ease);
+    }
+    .flow-node[data-flow-node="browser"] { grid-area: browser; }
+    .flow-node[data-flow-node="server"] { grid-area: server; }
+    .flow-node[data-flow-node="geocode"] { grid-area: geocode; }
+    .flow-node[data-flow-node="parking"] { grid-area: parking; }
+    .flow-node[data-flow-node="account"] { grid-area: account; }
+    .flow-node[data-flow-node="maps"] { grid-area: maps; }
+    .flow-node[data-flow-node="worker"] { grid-area: worker; }
+    .flow-node[data-flow-node="gmail"] { grid-area: gmail; justify-self: center; width: min(230px, 100%); }
+    .flow-node[data-state] {
+      border-color: var(--board-signal);
+      box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.22), 0 12px 28px -8px rgba(0, 0, 0, 0.55);
+      transform: translateY(-2px);
+    }
+    .flow-node[data-state="receiving"], .flow-node[data-state="working"] {
+      background: linear-gradient(145deg, rgba(16, 105, 82, 0.85), rgba(14, 72, 58, 0.92));
+    }
+    .flow-node small, .flow-node strong, .flow-node span { display: block; overflow-wrap: anywhere; }
+    .flow-node small { color: var(--board-signal); font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
+    .flow-node strong { margin-top: 4px; font-size: 14.5px; color: #fff; }
+    .flow-node span { color: var(--board-muted); margin-top: 4px; font-size: 12px; line-height: 1.45; }
+
+    .flow-wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .flow-track { fill: none; stroke: rgba(110, 231, 183, 0.24); stroke-width: 1.75; stroke-dasharray: 4 5; }
+    .flow-live-wire { fill: none; stroke: var(--board-signal); stroke-width: 3; filter: drop-shadow(0 0 6px rgba(94, 234, 212, 0.65)); }
+    .flow-packet, .flow-arrow { fill: var(--board-signal); }
+
+    .flow-readout {
+      margin-top: 16px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--diagram-surface);
+      border: 1px solid var(--diagram-line);
+    }
+    .flow-progress {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .flow-progress progress {
+      width: min(180px, 55%);
+      height: 8px;
+      accent-color: var(--diagram-accent);
+    }
+    .flow-count {
+      display: inline-flex;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font: 700 12px/1.3 var(--font-num);
+    }
+    .flow-route {
+      margin: 0 0 8px;
+      color: var(--diagram-accent);
+      font-size: 13.5px;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+    .flow-readout h3 { margin: 0 0 6px; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    .flow-description { margin: 0; color: var(--diagram-muted); line-height: 1.65; word-break: keep-all; }
+    .flow-exchange {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 6px 12px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .code-guide { margin-top: 32px; }
+    .code-guide h3 { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; }
+    details.code-guide {
+      margin-top: 22px;
+      padding: 18px 22px;
+      border-radius: 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    details.code-guide summary {
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .code-steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 16px;
+    }
+    .code-step {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--surface);
+      box-shadow: var(--shadow-xs);
+    }
+    .code-step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font: 800 12px/1 var(--font-num);
+      margin-bottom: 12px;
+    }
+    .code-step strong { display: block; font-size: 15.5px; font-weight: 800; color: var(--ink); }
+    .code-step span {
+      display: block;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.65;
+      word-break: keep-all;
+    }
+
+    /* Footer */
+    footer {
+      color: var(--muted);
+      font-size: 12.5px;
+      padding: 28px 0 36px;
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    footer a { color: var(--accent); font-weight: 600; text-decoration: none; border-bottom: 1px solid transparent; }
+    footer a:hover { border-bottom-color: currentColor; }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1050px) {
+      .dashboard-head { grid-template-columns: 1fr; }
+      .at-a-glance { flex-direction: row; align-items: center; flex-wrap: wrap; }
+      .fields, .fields.has-save { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .fields .location, .fields .primary, .fields .save { grid-column: 1 / -1; width: 100%; }
+      .fields .primary { min-width: 0; }
+      .work-area { grid-template-columns: 370px minmax(0, 1fr); }
+    }
+    @media (max-width: 820px) {
+      .work-area { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 760px) {
+      .topbar-inner, .header-inner, main, .footer-inner { padding-left: 16px; padding-right: 16px; }
+      .topbar-inner span:last-child { display: none; }
+      .header-inner { padding-top: 12px; padding-bottom: 12px; min-height: 64px; flex-wrap: wrap; }
+      .brand-mark { width: 38px; height: 38px; font-size: 19px; border-radius: 11px; }
+      .brand-title { font-size: 15.5px; }
+      .heading { align-items: flex-start; flex-direction: column; gap: 14px; margin: 20px 0 22px; }
+      .heading h1 { font-size: 32px; }
+      .search-box { padding: 20px 18px; border-radius: 20px; }
+      .at-a-glance { padding: 20px; border-radius: 20px; }
+      .at-a-glance strong { font-size: 34px; }
+      .fields select { padding-inline: 10px; }
+      .work-area { display: flex; flex-direction: column-reverse; border-radius: 20px; }
+      .mobile-results {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px 12px;
+        margin-top: 16px;
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--surface);
+        border: 1px solid var(--line);
+      }
+      .mobile-results:not([hidden]) + .work-area { margin-top: 10px; }
+      .results-panel { border-right: 0; }
+      .map-shell { min-height: 360px; }
+      .results-body { max-height: 440px; }
+      .favorite-box { padding: 20px 18px; border-radius: 20px; }
+      .flow-card { padding: 16px; border-radius: 20px; }
+      .flow-diagram {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-areas: 'browser server' 'geocode parking' 'maps account' 'worker gmail';
+        gap: 20px 10px;
+      }
+      .flow-node { min-height: 84px; padding: 10px; }
+      .code-steps { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div id="screen">
+  <div class="topbar">
+    <div class="topbar-inner">
+      <span class="topbar-status"><span class="live-dot" aria-hidden="true"></span>지역별 무료 주차장 실시간 안내</span>
+      <span>공공데이터포털 표준데이터 기반 검색 서비스</span>
+    </div>
+  </div>
+  <header>
+    <div class="header-inner">
+      <a class="brand" href="{{ url_for('parking_demo.parking') }}">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span class="brand-title">무료주차장 찾기<small>PARKING GUIDE</small></span>
+      </a>
+      <div class="header-actions">
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="화면 모드 전환">다크 모드</button>
+        <form class="account" method="post" action="{{ url_for('parking_demo.parking') }}">
+          <input type="hidden" name="form_token" value="{{ form_token }}">
+          {% if alias %}
+            <strong>{{ alias }}님</strong>{% if admin %}<a href="{{ url_for('parking_demo.admin') }}">관리자</a>{% endif %}<button name="action" value="logout">로그아웃</button>
+          {% else %}
+            <a href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a><a href="{{ url_for('parking_demo.account', mode='signup') }}">회원가입</a>
+          {% endif %}
+        </form>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="sub-bar">
+      <div class="breadcrumb">홈 <span>/</span> 주차장 검색 <span>/</span> <strong>무료주차장</strong></div>
+      {% if alias %}<details class="account-id-details"><summary>내 계정 ID 보기</summary><code>{{ user_id }}</code></details>{% endif %}
+    </div>
+
+    <div class="heading">
+      <div>
+        <span class="eyebrow">PARKING, MADE SIMPLE</span>
+        <h1>가까운 곳에서<br><span>편하게 무료 주차하세요.</span></h1>
+        <p>목적지 반경 안의 무료 주차장을 거리순으로 찾고, 지도와 길찾기·유료 전환 알림까지 한 화면에서 확인하세요.</p>
+      </div>
+      <a class="data-source" href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">공공데이터 출처 확인 ↗</a>
+    </div>
+
+    {% set current_radius = request.form.get('radius', session.get('search_view', {}).get('radius', 3)|string) %}
+    {% set submitted_location = request.form.get('location', '')|trim %}
+    {% set search_failed = message and results is none and request.form.get('action') == 'search' and submitted_location and submitted_location|length <= 100 and request.form.get('place_type') in place_types %}
+
+    <div class="dashboard-head">
+      <section class="search-box">
+        <div class="search-heading">
+          <h2>주차장 검색</h2>
+          <span class="mode">무료 주차장 전용</span>
+        </div>
+        <form id="parking-search-form" method="post" action="{{ url_for('parking_demo.parking') }}">
+          <input type="hidden" name="form_token" value="{{ form_token }}">
+          <div class="fields{% if alias %} has-save{% endif %}">
+            <div class="location">
+              <label for="location">지역 또는 주차장명</label>
+              <input id="location" name="location" maxlength="100" required placeholder="예: 강남역, 부산 서면, 도로명 주소" value="{{ values[0] }}">
+            </div>
+            <div>
+              <label for="place-type">주차장 유형</label>
+              <select id="place-type" name="place_type">{% for value, label in place_types.items() %}<option value="{{ value }}" {% if value == values[1] %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            </div>
+            <div>
+              <label for="radius">검색 반경</label>
+              <select id="radius" name="radius"><option value="3" {% if current_radius == '3' %}selected{% endif %}>3km</option><option value="5" {% if current_radius == '5' %}selected{% endif %}>5km</option></select>
+            </div>
+            <button class="primary" name="action" value="search">검색하기 →</button>
+            {% if alias %}<button class="save" name="action" value="save">기본 설정 저장</button>{% endif %}
+          </div>
+        </form>
+        <div class="quick-picks" aria-label="인기 검색 지역">
+          <span class="quick-picks-label">빠른 입력</span>
+          <button type="button" class="quick-chip" data-quick-location="과천시">과천시</button>
+          <button type="button" class="quick-chip" data-quick-location="강남역">강남역</button>
+          <button type="button" class="quick-chip" data-quick-location="서울역">서울역</button>
+          <button type="button" class="quick-chip" data-quick-location="부산 서면">부산 서면</button>
+          <button type="button" class="quick-chip" data-quick-location="제주공항">제주공항</button>
+        </div>
+        <p id="parking-search-status" class="search-status" role="status"></p>
+        <p class="info-line">검색 위치를 기준으로 선택한 반경 안의 무료 주차장을 가까운 순으로 표시합니다. 도시는 중심 지점 기준입니다.</p>
+        {% if search_failed %}
+          <div id="parking-search-failure" class="message search-error">
+            <p role="alert"><strong>{{ message }}</strong></p>
+            <p>입력한 검색 조건은 그대로 남아 있어요. 잠시 뒤 다시 시도하거나 주소를 바꿔 검색해 보세요.</p>
+            <div class="result-actions"><button id="parking-search-retry" class="result-action" type="submit" form="parking-search-form" name="action" value="search">다시 시도</button></div>
+          </div>
+        {% elif message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+      </section>
+
+      <aside class="at-a-glance" aria-label="검색 범위 안내">
+        <div class="glance-top">
+          <small>내 목적지 주변</small>
+          <span class="glance-badge">FREE ONLY</span>
+        </div>
+        <div>
+          <strong>3–5 km</strong>
+          <p>직선거리 안의 무료 주차장을 가까운 순으로 찾아드려요. 운영시간과 현장 요금은 방문 전 한 번 더 확인하세요.</p>
+          <div class="glance-pills">
+            <span class="glance-pill">거리순 정렬</span>
+            <span class="glance-pill">카카오 길찾기</span>
+            <span class="glance-pill">유료전환 알림</span>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <div id="mobile-results" class="mobile-results"{% if results is none %} hidden{% endif %}>
+      <strong id="mobile-result-count" role="status">{% if results is not none %}검색 결과 {{ results|length }}곳{% endif %}</strong>
+      <nav id="mobile-result-links" class="result-actions" aria-label="검색 결과 이동"{% if not results %} hidden{% endif %}>
+        <a class="result-action" href="#results-heading">목록 보기</a>
+        <a class="result-action" href="#parking-map-section">지도 보기</a>
+      </nav>
+      <a id="mobile-empty-link" class="result-action" href="#parking-empty-result"{% if results is none or results %} hidden{% endif %}>다음 검색 방법 보기</a>
+    </div>
+
+    <div class="work-area">
+      <section class="results-panel" aria-labelledby="results-heading">
+        <div class="results-title">
+          <h2 id="results-heading" tabindex="-1">검색 결과</h2>
+          <span id="result-count">{% if results is not none %}{{ results|length }}곳{% endif %}</span>
+        </div>
+        {% if not alias %}<div class="notice"><strong>미리보기</strong> · 가까운 5곳을 표시합니다. 로그인하면 주변 결과를 모두 볼 수 있어요.</div>{% endif %}
+        <div class="results-body" id="results-body">
+        {% if results %}
+          <ul class="places">{% for place in results %}
+            <li class="place-card"><button type="button" class="place" {% if place.lat is not none %}data-marker="{{ loop.index0 }}"{% else %}disabled{% endif %}>
+              <span class="place-heading">
+                <span class="place-name-wrap">
+                  <span class="place-rank">{{ loop.index }}</span>
+                  <strong>{{ place.name }}</strong>
+                </span>
+                <span class="free">무료로 등록</span>
+              </span>
+              <small>{{ place.area }}</small>
+              <span class="place-meta">
+                <span class="meta-pill is-dist">{{ place.distance_km }}km</span>
+                <span class="meta-pill">{{ place_types.get(place.place_type, '기타') }}</span>
+                {% if place.spaces %}<span class="meta-pill">{{ place.spaces }}면</span>{% endif %}
+                {% if place.weekday_start and place.weekday_end %}<span class="meta-pill">평일 {{ place.weekday_start }}–{{ place.weekday_end }}</span>{% endif %}
+                <span class="meta-pill">{% if place.reference_date %}기준일 {{ place.reference_date }}{% else %}기준일 정보 없음{% endif %}</span>
+                {% if place.provider %}<span class="meta-pill">{{ place.provider }}</span>{% endif %}
+              </span>
+            </button>
+            {% if place.lat is not none and place.lon is not none %}
+            <div class="place-footer">
+              {% if alias %}<button type="button" class="favorite-action" data-favorite-token="{{ favorite_token(place) }}" data-favorite-key="{{ favorite_key(place) }}">☆ 즐겨찾기 추가</button>{% endif %}
+              <a class="favorite-action" target="_blank" rel="noopener noreferrer" href="https://map.kakao.com/link/to/{{ place.name | urlencode }},{{ place.lat }},{{ place.lon }}">길찾기 ↗</a>
+            </div>
+            {% endif %}
+            </li>
+          {% endfor %}</ul>
+        {% elif search_failed %}
+          <div class="empty"><div class="empty-icon" aria-hidden="true">!</div><strong>검색 결과를 불러오지 못했어요</strong><a href="#parking-search-failure">다시 시도하기</a></div>
+        {% elif results is none %}
+          <div class="empty"><div class="empty-icon" aria-hidden="true">P</div><strong>주차장을 검색해 보세요</strong>{{ "다시 검색하면 결과가 이곳에 표시됩니다." if message else "지역이나 주소를 입력하면 주변 무료 주차장을 거리순으로 찾아드려요." }}</div>
+        {% endif %}
+        </div>
+        <div id="parking-empty-result" class="empty" tabindex="-1"{% if results is none or results %} hidden{% endif %}>
+          <div class="empty-icon" aria-hidden="true">P</div><strong>검색 결과가 없습니다</strong>
+          <p id="parking-empty-three"{% if current_radius != '3' %} hidden{% endif %}>3km 안에 조건에 맞는 무료 주차장이 없어요. 5km까지 범위를 넓혀 보세요.</p>
+          <p id="parking-empty-five"{% if current_radius == '3' %} hidden{% endif %}>5km 안에 조건에 맞는 무료 주차장이 없어요. 다른 지역이나 주차장 유형으로 검색해 보세요.</p>
+          <div class="result-actions">
+            <a id="parking-widen-results" class="result-action" href="#radius"{% if current_radius != '3' %} hidden{% endif %}>5km로 넓히기</a>
+            <a class="result-action" href="#location">검색 조건 바꾸기</a>
+          </div>
+        </div>
+      </section>
+      <section id="parking-map-section" class="map-shell" tabindex="-1" aria-label="주차장 지도">
+        <div id="map"></div>
+        <p class="map-note" id="map-note">{% if center %}검색 기준: {{ values[0] }} ({{ center[0]|round(5) }}, {{ center[1]|round(5) }}){% else %}지도에서 주차장 위치를 확인하세요{% endif %}</p>
+      </section>
+    </div>
+
+    <section class="favorite-box" aria-labelledby="favorite-heading">
+      <div class="section-head">
+        <div>
+          <h2 id="favorite-heading">★ 내 주차장 즐겨찾기</h2>
+          <p>자주 가는 무료 주차장을 찜해 두면, 유료로 바뀌었을 때 이메일로 받아볼 수 있어요. <a href="#email-alert-guide" data-open-email-guide>이메일 알림 구동 방식 보기</a></p>
+        </div>
+      </div>
+      {% if alias %}
+      <p>검색 결과에서 별 버튼을 누르거나 아래에 한 줄로 요청해 주세요. 한 줄 요청은 검색 결과 앞 30곳에서 선택합니다.</p>
+      <div class="favorite-mode-bar">
+        <strong id="favorite-mode">{{ 'AI 선택 또는 모의 선택' if favorite_ai_configured else '모의 선택' }}</strong>
+        <span>AI 선택은 챗봇과 이용 횟수를 공유하며 요청과 검색 결과를 Google에 보냅니다. AI를 사용할 수 없을 때는 ‘1번 즐겨찾기 추가’처럼 입력하세요.</span>
+      </div>
+      <form id="favorite-command" class="favorite-command" action="{{ url_for('parking_demo.favorite_command') }}" method="post">
+        <input type="hidden" name="form_token" value="{{ form_token }}">
+        <label for="favorite-request">한 줄 요청</label>
+        <input id="favorite-request" name="command" maxlength="200" required placeholder="예: 1번 즐겨찾기 추가">
+        <button type="submit" class="primary">실행</button>
+      </form>
+      <p id="favorite-status" role="status" aria-live="polite"></p>
+      <p id="favorite-fee-status" role="status"></p>
+      <div class="email-alert-settings" id="email-alerts">
+        <label><input id="email-alert-toggle" type="checkbox" aria-describedby="email-alert-help" disabled> 유료 전환 이메일 받기</label>
+        <p id="email-alert-help">가입할 때 인증한 주소로 보내요. 발송 작업은 예약 시간에 공공데이터를 확인해요.</p>
+        <p id="email-alert-status" role="status"></p>
+      </div>
+      <ul id="favorite-list" class="favorite-list"><li>즐겨찾기를 불러오는 중입니다.</li></ul>
+      {% else %}
+      <div class="guest-fav-cta">
+        <p>로그인하면 주변 무료 주차장을 무제한으로 확인하고, 즐겨찾기와 유료 전환 알림을 이용할 수 있어요.</p>
+        <a class="guest-fav-btn" href="{{ url_for('parking_demo.account', mode='login') }}">로그인하고 즐겨찾기 사용하기 →</a>
+      </div>
+      {% endif %}
+    </section>
+
+    <section class="service-guide" aria-labelledby="service-guide-heading">
+      <h2 id="service-guide-heading">무료주차장 앱 구동 방식</h2>
+      <p class="guide-intro">기능을 고르고 재생을 누르면, 브라우저에서 보낸 요청이 어디로 가고 어떤 응답이 돌아오는지 실시간 흐름도로 볼 수 있어요.</p>
+      <div class="flow-card">
+        <div class="flow-toolbar">
+          <div class="flow-scenarios" role="group" aria-label="구동 방식 선택">
+            <button type="button" data-flow-scenario="search" aria-pressed="true">주차장 검색</button>
+            <button type="button" data-flow-scenario="map" aria-pressed="false">지도에 표시</button>
+            <button type="button" data-flow-scenario="account" aria-pressed="false">로그인·즐겨찾기</button>
+            <button type="button" id="email-alert-guide" data-flow-scenario="email" aria-pressed="false">이메일 알림</button>
+          </div>
+          <div class="flow-controls" role="group" aria-label="구동 방식 재생 제어">
+            <button type="button" id="flow-play" class="flow-play">재생</button>
+            <button type="button" id="flow-prev" disabled>이전</button>
+            <button type="button" id="flow-next">다음</button>
+            <button type="button" id="flow-reset">처음부터</button>
+          </div>
+        </div>
+        <div class="flow-board" id="flow-board">
+          <svg class="flow-wires" aria-hidden="true">
+            <defs>
+              <marker id="flow-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4" markerHeight="4" orient="auto">
+                <path class="flow-arrow" d="M 0 0 L 10 5 L 0 10 Z"></path>
+              </marker>
+            </defs>
+            <g id="flow-tracks"></g>
+            <path id="flow-live-wire" class="flow-live-wire" marker-end="url(#flow-arrow)"></path>
+            <circle id="flow-packet" class="flow-packet" r="0"></circle>
+          </svg>
+          <ul class="flow-diagram" aria-label="요청을 주고받는 곳">
+            <li class="flow-node" data-flow-node="browser" data-state="sending"><small>화면</small><strong>브라우저</strong><span>검색창 · 결과 목록</span></li>
+            <li class="flow-node" data-flow-node="server" data-state="receiving"><small>백엔드</small><strong>Flask 서버</strong><span>요청 확인 · 결과 처리</span></li>
+            <li class="flow-node" data-flow-node="geocode"><small>위치 변환</small><strong>위치 API</strong><span>Nominatim · Photon</span></li>
+            <li class="flow-node" data-flow-node="parking"><small>주차장 데이터</small><strong>공공데이터포털</strong><span>주소 · 요금 · 좌표</span></li>
+            <li class="flow-node" data-flow-node="account"><small>계정·저장소</small><strong>Supabase</strong><span>로그인 · 즐겨찾기</span></li>
+            <li class="flow-node" data-flow-node="maps"><small>지도 바탕</small><strong>지도 서비스</strong><span>카카오 지도 · OpenStreetMap</span></li>
+            <li class="flow-node" data-flow-node="worker"><small>정기 확인</small><strong>우분투 예약 작업</strong><span>즐겨찾기와 요금 비교</span></li>
+            <li class="flow-node" data-flow-node="gmail"><small>메일 발송</small><strong>Gmail</strong><span>가입 이메일로 한 통 발송</span></li>
+          </ul>
+        </div>
+        <div class="flow-readout">
+          <div class="flow-progress">
+            <span id="flow-count" class="flow-count">1 / 6단계</span>
+            <progress id="flow-progress" value="1" max="6" aria-label="구동 방식 진행률"></progress>
+          </div>
+          <div aria-live="polite" aria-atomic="true">
+            <p id="flow-route" class="flow-route">브라우저 → Flask 서버</p>
+            <h3 id="flow-title">검색 조건 보내기</h3>
+            <p id="flow-description" class="flow-description">‘과천시 · 전체 · 5km’를 선택하면 브라우저가 검색 조건을 Flask 서버로 보냅니다.</p>
+            <code id="flow-exchange" class="flow-exchange">POST / · 지역, 주차장 유형, 검색 반경</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="code-guide">
+        <h3>지도, 계정, 서버가 맡는 일</h3>
+        <div class="code-steps">
+          <div class="code-step"><span class="code-step-num">01</span><strong>지도 바탕과 주차장 표시</strong><span>지도 바탕은 브라우저가 지도 서비스에서 받아요. 카카오 지도 키가 설정되어 있으면 카카오 지도를 사용하고, 키가 없으면 Leaflet으로 OpenStreetMap을 보여줘요. 지도 위 주차장 표시는 Flask가 돌려준 좌표를 사용합니다.</span></div>
+          <div class="code-step"><span class="code-step-num">02</span><strong>로그인과 즐겨찾기</strong><span>브라우저에서 로그인하거나 즐겨찾기를 누르면 Flask가 요청을 받아 Supabase에 전달해요. Supabase는 계정을 인증하고 로그인 사용자의 검색 설정과 즐겨찾기를 저장합니다.</span></div>
+          <div class="code-step"><span class="code-step-num">03</span><strong>서버가 실행되는 곳</strong><span>로컬 미리보기에서는 내 컴퓨터의 Flask 서버가 응답해요. 배포한 사이트를 열면 브라우저 요청은 해당 사이트의 주소에 연결된 서버로 갑니다.</span></div>
+        </div>
+      </div>
+      <details class="code-guide">
+        <summary>코드가 앱에 반영되는 과정</summary>
+        <div class="code-steps">
+          <div class="code-step"><span class="code-step-num">01</span><strong>로컬 코드 수정</strong><span>화면과 Flask 서버 코드를 수정합니다.</span></div>
+          <div class="code-step"><span class="code-step-num">02</span><strong>실행과 확인</strong><span>로컬에서 앱을 실행하고 변경 사항을 확인합니다.</span></div>
+          <div class="code-step"><span class="code-step-num">03</span><strong>변경 사항 보관</strong><span>필요할 때 Git으로 기록하고 원격 저장소에 반영합니다.</span></div>
+        </div>
+      </details>
+    </section>
+  </main>
+  <footer>
+    <div class="footer-inner">
+      <span>출처: 지방자치단체, <a href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">전국주차장정보표준데이터</a> (공공데이터포털)</span>
+      <span>원본 데이터에서 무료 항목을 추려 안내합니다.</span>
+    </div>
+  </footer>
+</div>
+<script>
+  (function () {
+    const form = document.getElementById('parking-search-form');
+    const button = form.querySelector('button[value="search"]');
+    const status = document.getElementById('parking-search-status');
+    const idleLabel = button.textContent;
+    const retry = document.getElementById('parking-search-retry');
+    const retryLabel = retry ? retry.textContent : '';
+    const radius = document.getElementById('radius');
+    const locationInput = document.getElementById('location');
+    const widen = document.getElementById('parking-widen-results');
+    const widenLabel = widen.textContent;
+
+    document.querySelectorAll('[data-quick-location]').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        locationInput.value = chip.dataset.quickLocation;
+        locationInput.focus();
+      });
+    });
+
+    form.addEventListener('submit', function (event) {
+      if (button.hasAttribute('aria-disabled')) {
+        event.preventDefault();
+        return;
+      }
+      if (event.defaultPrevented || (event.submitter !== button && (!retry || event.submitter !== retry))) return;
+
+      // Keep the native submitter enabled so its action=search is sent with the form.
+      button.setAttribute('aria-disabled', 'true');
+      button.textContent = '검색 중…';
+      if (retry) {
+        retry.setAttribute('aria-disabled', 'true');
+        retry.textContent = '검색 중…';
+      }
+      widen.setAttribute('aria-disabled', 'true');
+      if (radius.value === '5') widen.textContent = '5km로 검색 중…';
+      status.textContent = '주차장 정보를 불러오고 있어요.';
+    });
+
+    widen.addEventListener('click', function (event) {
+      if (button.hasAttribute('aria-disabled')) {
+        event.preventDefault();
+        return;
+      }
+      if (typeof form.requestSubmit !== 'function') return;
+      event.preventDefault();
+      radius.value = '5';
+      form.requestSubmit(button);
+    });
+
+    window.addEventListener('pageshow', function () {
+      button.removeAttribute('aria-disabled');
+      button.textContent = idleLabel;
+      if (retry) {
+        retry.removeAttribute('aria-disabled');
+        retry.textContent = retryLabel;
+      }
+      widen.removeAttribute('aria-disabled');
+      widen.textContent = widenLabel;
+      status.textContent = '';
+    });
+
+    window.addEventListener('parking:search', function (event) {
+      const view = event.detail;
+      const count = (view.places || []).length;
+      const hasResults = count > 0;
+      const offerWiderRadius = String(view.radius || 3) === '3';
+      const failure = document.getElementById('parking-search-failure');
+      if (failure) failure.hidden = true;
+      document.getElementById('mobile-results').hidden = false;
+      document.getElementById('mobile-result-count').textContent = '검색 결과 ' + count + '곳';
+      document.getElementById('mobile-result-links').hidden = !hasResults;
+      document.getElementById('mobile-empty-link').hidden = hasResults;
+      document.getElementById('parking-empty-result').hidden = hasResults;
+      document.getElementById('parking-empty-three').hidden = !offerWiderRadius;
+      document.getElementById('parking-empty-five').hidden = offerWiderRadius;
+      widen.hidden = !offerWiderRadius;
+    });
+  })();
+  (() => {
+    const list = document.getElementById('favorite-list');
+    if (!list) return;
+    const status = document.getElementById('favorite-status');
+    const feeStatus = document.getElementById('favorite-fee-status');
+    const feeEndpoint = {{ url_for('parking_demo.favorite_fee_alerts') | tojson }};
+    const mode = document.getElementById('favorite-mode');
+    const form = document.getElementById('favorite-command');
+    const endpoint = {{ url_for('parking_demo.favorites') | tojson }};
+    const csrf = form.querySelector('[name=form_token]').value;
+    let refreshVersion = 0;
+    let savedKeys = new Set();
+    function updateFavoriteButtons() {
+      document.querySelectorAll('[data-favorite-key]').forEach((button) => {
+        const saved = savedKeys.has(button.dataset.favoriteKey);
+        button.textContent = saved ? '★ 찜 해제' : '☆ 즐겨찾기 추가';
+        button.setAttribute('aria-pressed', String(saved));
+      });
+    }
+    async function request(url, body) {
+      const response = await fetch(url, body ? {method: 'POST', body} : {});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { const error = new Error(data.message || '요청을 처리하지 못했습니다.'); error.data = data; throw error; }
+      return data;
+    }
+    const emailToggle = document.getElementById('email-alert-toggle');
+    const emailStatus = document.getElementById('email-alert-status');
+    const emailEndpoint = {{ url_for('parking_demo.favorite_email_alerts') | tojson }};
+    function showEmailSetting(data) {
+      emailToggle.checked = data.enabled;
+      emailToggle.disabled = !data.confirmed && !data.enabled;
+      emailStatus.textContent = data.enabled ? '이메일 알림이 켜져 있어요.'
+        : data.confirmed ? '이메일 알림이 꺼져 있어요.' : '가입 이메일을 인증하면 알림을 켤 수 있어요.';
+    }
+    emailStatus.textContent = '이메일 알림 설정 확인 중…';
+    request(emailEndpoint).then(showEmailSetting).catch(error => { emailStatus.textContent = error.message; });
+    emailToggle.addEventListener('change', async () => {
+      const enabled = emailToggle.checked;
+      emailToggle.disabled = true;
+      emailStatus.textContent = '설정을 저장하는 중…';
+      const body = new FormData();
+      body.set('form_token', csrf);
+      body.set('action', enabled ? 'enable' : 'disable');
+      try {
+        showEmailSetting(await request(emailEndpoint, body));
+      } catch (error) {
+        emailToggle.checked = !enabled;
+        emailToggle.disabled = false;
+        emailStatus.textContent = error.message;
+      }
+    });
+    async function checkFavoriteFees(version, items, attempt = 0) {
+      if (version !== refreshVersion) return;
+      feeStatus.textContent = '공공데이터에서 즐겨찾기 요금을 확인 중이에요…';
+      try {
+        const data = await request(feeEndpoint);
+        if (version !== refreshVersion) return;
+        if (data.state === 'checking' && attempt < 5) {
+          setTimeout(() => checkFavoriteFees(version, items, attempt + 1), 8000);
+          return;
+        }
+        if (data.state !== 'ready') {
+          feeStatus.textContent = '지금은 요금을 확인할 수 없어요. 잠시 뒤 페이지를 새로고침해 주세요.';
+          return;
+        }
+        for (const alert of data.alerts) {
+          const item = items.get(alert.place_key);
+          if (!item) continue;
+          const notice = document.createElement('small');
+          notice.className = 'favorite-fee-alert';
+          const date = alert.reference_date ? ` · 데이터 기준일 ${alert.reference_date}` : '';
+          notice.textContent = '무료 → 유료로 표시 변경 · 공공데이터포털' + date;
+          item.appendChild(notice);
+        }
+        const changed = data.alerts.filter(alert => items.has(alert.place_key)).length;
+        const result = changed ? `무료에서 유료로 표시가 바뀐 주차장이 ${changed}곳 있어요.` : '유료 전환이 확인된 즐겨찾기가 없어요.';
+        feeStatus.textContent = data.unknown ? `${result} 현재 요금을 확인하지 못한 곳 ${data.unknown}곳.` : result;
+      } catch {
+        if (version === refreshVersion) feeStatus.textContent = '요금을 확인하지 못했어요. 잠시 뒤 다시 확인해 주세요.';
+      }
+    }
+    async function refresh(feedback = null) {
+      const version = ++refreshVersion;
+      feeStatus.textContent = '';
+      try {
+        const url = feedback?.place_key ? endpoint + '?focus=' + encodeURIComponent(feedback.place_key) : endpoint;
+        const data = await request(url);
+        if (version !== refreshVersion) return;
+        savedKeys = new Set(data.favorites.map((place) => place.place_key));
+        updateFavoriteButtons();
+        list.replaceChildren();
+        if (!data.favorites.length) { const empty = document.createElement('li'); empty.textContent = '아직 즐겨찾기가 없습니다.'; list.appendChild(empty); }
+        let target = null;
+        const feeItems = new Map();
+        data.favorites.forEach((place) => {
+          const item = document.createElement('li');
+          if (feedback && place.place_key === feedback.place_key) target = item;
+          const info = document.createElement('span');
+          const name = document.createElement('strong'); name.textContent = place.name;
+          const address = document.createElement('small'); address.textContent = place.area;
+          info.append(name, address);
+          feeItems.set(place.place_key, info);
+          const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '삭제';
+          remove.setAttribute('aria-label', `${place.name} 즐겨찾기 삭제`);
+          remove.addEventListener('click', async () => {
+            remove.disabled = true;
+            const body = new FormData(); body.set('form_token', csrf); body.set('action', 'delete'); body.set('place_key', place.place_key);
+            try { const result = await request(endpoint, body); status.textContent = result.message; await refresh(); }
+            catch (error) { status.textContent = error.message; remove.disabled = false; }
+          });
+          item.append(info, remove); list.appendChild(item);
+        });
+        if (feeItems.size) checkFavoriteFees(version, feeItems);
+        if (feedback) {
+          if (!target) throw new Error('해당 항목을 목록에서 찾지 못했습니다.');
+          if (feedback.result === 'already_saved') {
+            target.classList.add('is-highlighted');
+            target.scrollIntoView({behavior: 'smooth', block: 'center'});
+          } else {
+            document.getElementById('favorite-heading').scrollIntoView({behavior: 'smooth', block: 'start'});
+          }
+          const prefix = feedback.choice_mode ? feedback.choice_mode + ' · ' : '';
+          status.textContent = `${prefix}${feedback.place_name} · 첫 결과: ${feedback.result_label} · 선택한 행동: ${feedback.next_action}`;
+        }
+      } catch (error) {
+        if (version !== refreshVersion) return;
+        if (feedback) status.textContent = `첫 결과: ${feedback.result_label} · 행동 미완료: ${error.message}`;
+        else { list.textContent = ''; status.textContent = error.message; }
+      }
+    }
+    document.getElementById('results-body').addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-favorite-token]');
+      if (!button) return;
+      button.disabled = true;
+      const body = new FormData(); body.set('form_token', csrf);
+      const saved = savedKeys.has(button.dataset.favoriteKey);
+      body.set('action', saved ? 'delete' : 'add');
+      if (saved) body.set('place_key', button.dataset.favoriteKey); else body.set('place', button.dataset.favoriteToken);
+      try { const result = await request(endpoint, body); if (saved) status.textContent = result.message; await refresh(saved ? null : result); }
+      catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+    window.addEventListener('parking:favorites', (event) => { refresh(event.detail || null); });
+    window.addEventListener('parking:search', () => { setTimeout(updateFavoriteButtons, 0); });
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = form.querySelector('button'); button.disabled = true; status.textContent = '요청을 처리하고 있습니다…';
+      const body = new FormData(form);
+      let totalSize = 0;
+      for (const item of Array.from(document.querySelectorAll('[data-favorite-token]')).slice(0, 30)) {
+        totalSize += item.dataset.favoriteToken.length + 120;
+        if (totalSize > 10000) break;
+        body.append('place', item.dataset.favoriteToken);
+      }
+      try {
+        const result = await request(form.action, body);
+        mode.textContent = result.mode;
+        await refresh(result);
+        if (Number.isInteger(result.remaining) && result.remaining >= 0) status.textContent += ` · 오늘 남은 AI 횟수 ${result.remaining}회`;
+      } catch (error) {
+        if (error.data?.mode) mode.textContent = error.data.mode;
+        status.textContent = error.message + (Number.isInteger(error.data?.remaining) && error.data.remaining >= 0 ? ` · 오늘 남은 AI 횟수 ${error.data.remaining}회` : '');
+      }
+      finally { button.disabled = false; }
+    });
+    refresh();
+  })();
+  (() => {
+    const scenarios = {
+      search: [
+        ['browser', 'server', '검색 조건 보내기', '‘과천시 · 전체 · 5km’를 선택하면 브라우저가 입력한 조건을 Flask에 보냅니다.', 'POST / · 지역, 주차장 유형, 검색 반경'],
+        ['server', 'geocode', '지역을 좌표로 바꾸기', 'Flask가 Nominatim에 지역명을 보냅니다. 유효한 좌표가 없으면 Photon을 시도합니다.', '지역명 → 위도·경도'],
+        ['server', 'parking', '무료 주차장 정보 요청하기', '지역 좌표를 확인한 Flask가 공공데이터포털에 무료 주차장 정보를 요청합니다.', '전국주차장정보표준데이터 API · 무료 항목 조회'],
+        ['parking', 'server', '주차장 정보 받기', '공공데이터포털이 주차장 이름, 주소, 요금, 좌표 등 제공하는 정보를 돌려줍니다.', 'JSON 응답 · 이름, 주소, 요금, 좌표'],
+        ['server', 'server', '반경 안에서 골라내기', 'Flask가 선택한 유형과 반경에 맞는 무료 주차장을 가까운 순으로 정렬합니다. 로그아웃 상태에서는 최대 5곳을 보여줘요.', '무료 여부 · 주차장 유형 · 직선거리'],
+        ['server', 'browser', '검색 결과 보여주기', 'Flask가 결과가 담긴 HTML을 보내면 브라우저가 목록과 지도 핀을 표시합니다.', 'HTML 응답 · 주차장 목록과 지도 좌표'],
+      ],
+      map: [
+        ['server', 'browser', '주차장 위치 받기', '검색이 끝나면 Flask가 각 주차장의 위도·경도를 브라우저에 전달합니다.', 'HTML 응답 · 주차장별 위도·경도'],
+        ['browser', 'maps', '지도 바탕 불러오기', '브라우저가 지도에 필요한 자료를 요청합니다. 카카오 지도 키가 있으면 카카오 지도를, 없으면 Leaflet과 OpenStreetMap을 사용합니다.', '브라우저에서 지도 서비스에 직접 요청'],
+        ['maps', 'browser', '지도를 그리고 핀 찍기', '브라우저가 받아온 지도 바탕에 Flask에서 받은 주차장 좌표를 핀으로 표시합니다.', '지도 바탕 + 검색 결과 좌표'],
+        ['browser', 'browser', '목록에서 고른 위치로 이동', '주차장을 누르면 브라우저가 지도 중심을 해당 핀으로 옮기고 이름을 보여줍니다.', '선택한 주차장 좌표로 지도 이동'],
+      ],
+      account: [
+        ['browser', 'server', '로그인 요청 보내기', '입력한 이메일과 비밀번호를 브라우저가 Flask에 보냅니다.', 'POST /account/login'],
+        ['server', 'account', '계정 정보 확인하기', 'Flask가 입력값을 확인하고 Supabase Auth에 인증을 요청합니다.', 'Supabase Auth · 비밀번호 인증'],
+        ['account', 'server', '로그인 상태 기록하기', '인증에 성공하면 Supabase가 토큰을 돌려줍니다. Flask는 토큰을 서버 세션에 보관합니다.', '인증 응답 → Flask 서버 세션'],
+        ['browser', 'server', '즐겨찾기 추가 요청하기', '로그인한 사용자가 버튼을 누르면 브라우저가 Flask에 해당 주차장을 저장해 달라고 요청합니다.', 'POST /favorites · 주차장 추가'],
+        ['server', 'account', '내 즐겨찾기에 저장하기', 'Flask가 로그인 상태와 저장 요청을 확인하고 Supabase에 즐겨찾기를 저장합니다.', 'Supabase · 주차장 즐겨찾기 저장'],
+        ['server', 'browser', '저장 결과 보여주기', 'Flask가 저장 결과를 보내면 안내가 표시되고 즐겨찾기 목록이 갱신됩니다.', 'JSON 응답 · 저장 결과'],
+      ],
+      email: [
+        ['browser', 'server', '이메일 알림 켜기', '로그인한 회원이 즐겨찾기의 이메일 받기를 켜면 Flask가 로그인과 이메일 인증을 확인합니다.', 'POST /favorites/email-alerts · 알림 켜기'],
+        ['server', 'account', '받기 설정 저장하기', 'Supabase에 내 계정의 수신 설정이 저장됩니다. 즐겨찾기에서 언제든 끌 수 있어요.', 'Supabase · 계정별 이메일 알림 설정'],
+        ['account', 'worker', '예약 시간에 즐겨찾기 읽기', '우분투 컴퓨터가 켜져 있으면 예약 작업이 알림을 켠 회원의 즐겨찾기를 읽습니다. 브라우저는 닫혀 있어도 돼요.', '예약 실행 · 알림을 켠 계정의 즐겨찾기'],
+        ['worker', 'parking', '공공데이터에서 요금 확인하기', '주차장의 이름, 주소, 좌표를 맞춰 보고 요금이 유료로 확인된 항목을 찾습니다.', '공공데이터 · 현재 요금과 데이터 기준일'],
+        ['worker', 'gmail', '변경된 주차장을 메일로 보내기', '새로 확인된 유료 전환만 묶어서 가입할 때 인증한 주소로 보냅니다. 한 번 알린 유료 상태에는 같은 메일을 반복하지 않아요.', 'Gmail · 유료 전환이 있을 때만 발송'],
+      ],
+    };
+    const scenarioButtons = [...document.querySelectorAll('[data-flow-scenario]')];
+    const nodes = new Map([...document.querySelectorAll('[data-flow-node]')].map(node => [node.dataset.flowNode, node]));
+    const connections = [
+      ['browser', 'server'], ['server', 'geocode'], ['server', 'parking'], ['server', 'account'], ['browser', 'maps'], ['account', 'worker'], ['worker', 'parking'], ['worker', 'gmail'],
+    ];
+    const names = {browser: '브라우저', server: 'Flask 서버', geocode: '위치 API', parking: '공공데이터포털', account: 'Supabase', maps: '지도 서비스', worker: '우분투 예약 작업', gmail: 'Gmail'};
+    const board = document.getElementById('flow-board');
+    const tracks = document.getElementById('flow-tracks');
+    const liveWire = document.getElementById('flow-live-wire');
+    const packet = document.getElementById('flow-packet');
+    const previous = document.getElementById('flow-prev');
+    const next = document.getElementById('flow-next');
+    const play = document.getElementById('flow-play');
+    const reset = document.getElementById('flow-reset');
+    const count = document.getElementById('flow-count');
+    const progress = document.getElementById('flow-progress');
+    const route = document.getElementById('flow-route');
+    const title = document.getElementById('flow-title');
+    const description = document.getElementById('flow-description');
+    const exchange = document.getElementById('flow-exchange');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let scenario = 'search';
+    let current = 0;
+    let timer = null;
+    let packetFrame = 0;
+
+    function wirePath(from, to, panel) {
+      const start = nodes.get(from).getBoundingClientRect();
+      const end = nodes.get(to).getBoundingClientRect();
+      const dx = (end.left + end.right - start.left - start.right) / 2;
+      const dy = (end.top + end.bottom - start.top - start.bottom) / 2;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        const x1 = (dx >= 0 ? start.right : start.left) - panel.left;
+        const x2 = (dx >= 0 ? end.left : end.right) - panel.left;
+        const y1 = (start.top + start.bottom) / 2 - panel.top;
+        const y2 = (end.top + end.bottom) / 2 - panel.top;
+        const mid = (x1 + x2) / 2;
+        return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+      }
+      const x1 = (start.left + start.right) / 2 - panel.left;
+      const x2 = (end.left + end.right) / 2 - panel.left;
+      const y1 = (dy >= 0 ? start.bottom : start.top) - panel.top;
+      const y2 = (dy >= 0 ? end.top : end.bottom) - panel.top;
+      const mid = (y1 + y2) / 2;
+      return `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
+    }
+    for (const connection of connections) {
+      const track = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      track.setAttribute('class', 'flow-track');
+      tracks.append(track);
+    }
+    function drawWires() {
+      cancelAnimationFrame(packetFrame);
+      const panel = board.getBoundingClientRect();
+      connections.forEach(([from, to], index) => tracks.children[index].setAttribute('d', wirePath(from, to, panel)));
+      const [from, to] = scenarios[scenario][current];
+      liveWire.setAttribute('d', from === to ? '' : wirePath(from, to, panel));
+      packet.setAttribute('r', '0');
+      if (from === to || reduceMotion.matches || !panel.width) return;
+      const length = liveWire.getTotalLength();
+      let started;
+      function move(now) {
+        started ??= now;
+        const elapsed = now - started;
+        const position = timer === null ? Math.min(elapsed / 1250, 1) : (elapsed % 1250) / 1250;
+        const point = liveWire.getPointAtLength(length * position);
+        packet.setAttribute('cx', point.x);
+        packet.setAttribute('cy', point.y);
+        packet.setAttribute('r', '4.5');
+        if (timer !== null || elapsed < 1250) packetFrame = requestAnimationFrame(move);
+        else packet.setAttribute('r', '0');
+      }
+      packetFrame = requestAnimationFrame(move);
+    }
+    const boardObserver = new ResizeObserver(drawWires);
+    boardObserver.observe(board);
+    reduceMotion.addEventListener('change', drawWires);
+
+    function render() {
+      const steps = scenarios[scenario];
+      const [from, to, heading, copy, data] = steps[current];
+      for (const [key, node] of nodes) {
+        if (key === from && key === to) node.dataset.state = 'working';
+        else if (key === from) node.dataset.state = 'sending';
+        else if (key === to) node.dataset.state = 'receiving';
+        else delete node.dataset.state;
+      }
+      route.textContent = from === to ? names[from] + '에서 처리' : names[from] + ' → ' + names[to];
+      title.textContent = heading;
+      description.textContent = copy;
+      exchange.textContent = data;
+      count.textContent = (current + 1) + ' / ' + steps.length + '단계';
+      progress.max = steps.length;
+      progress.value = current + 1;
+      previous.disabled = current === 0;
+      next.disabled = current === steps.length - 1;
+      play.textContent = timer !== null ? '일시 정지' : next.disabled ? '다시 재생' : '재생';
+      drawWires();
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = null;
+    }
+    for (const button of scenarioButtons) {
+      button.addEventListener('click', () => {
+        stop();
+        scenario = button.dataset.flowScenario;
+        current = 0;
+        for (const option of scenarioButtons) option.setAttribute('aria-pressed', String(option === button));
+        render();
+      });
+    }
+    const emailGuide = document.getElementById('email-alert-guide');
+    document.querySelector('[data-open-email-guide]').addEventListener('click', () => emailGuide.click());
+    if (location.hash === '#email-alert-guide') emailGuide.click();
+    previous.addEventListener('click', () => { stop(); current -= 1; render(); });
+    next.addEventListener('click', () => { stop(); current += 1; render(); });
+    reset.addEventListener('click', () => { stop(); current = 0; render(); });
+    play.addEventListener('click', () => {
+      if (timer !== null) { stop(); render(); return; }
+      const last = scenarios[scenario].length - 1;
+      if (current === last) current = 0;
+      timer = setInterval(() => {
+        current += 1;
+        if (current === last) stop();
+        render();
+      }, 6500);
+      render();
+    });
+    window.addEventListener('parking:operation', (event) => {
+      if (event.detail.type !== 'guide') return;
+      const control = {previous, next, play}[event.detail.value];
+      if (control && !control.disabled) control.click();
+      document.getElementById('service-guide-heading').scrollIntoView({behavior: reduceMotion.matches ? 'auto' : 'smooth', block: 'start'});
+    });
+    render();
+  })();
+  const themeButton = document.getElementById('theme-toggle');
+  function showTheme() {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    themeButton.textContent = dark ? '☀ 라이트 모드' : '☾ 다크 모드';
+    themeButton.setAttribute('aria-pressed', String(dark));
+  }
+  showTheme();
+  window.addEventListener('parking:theme', showTheme);
+  window.addEventListener('parking:preferences', (event) => {
+    document.getElementById('location').value = event.detail.location;
+    document.getElementById('place-type').value = event.detail.place_type;
+  });
+  themeButton.addEventListener('click', () => {
+    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('parking-theme', next); } catch (error) {}
+    showTheme();
+  });
+  const screen = document.getElementById('screen');
+  window.addEventListener('pagehide', () => { screen.hidden = true; });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted || performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+      window.location.replace({{ url_for('parking_demo.parking') | tojson }});
+    } else { screen.hidden = false; }
+  });
+  window.addEventListener('DOMContentLoaded', () => {
+    let map = null;
+    let renderer = null;
+    let mapEngine = '';
+    let mapUnavailable = false;
+    let activeInfoWindow = null;
+    let markers = [];
+    let latestPlaces = [];
+    let latestCenter = null;
+    function disableMapButtons() {
+      mapUnavailable = true;
+      document.querySelectorAll('#results-body [data-marker]').forEach((btn) => { btn.disabled = true; });
+    }
+    function setMapCenter(center, zoom = 13) {
+      if (!map || !center) return;
+      if (mapEngine === 'kakao') {
+        map.setLevel(Math.max(1, Math.min(14, 17 - zoom)));
+        map.setCenter(new kakao.maps.LatLng(center[0], center[1]));
+      } else map.setView(center, zoom);
+    }
+    function initLeafletMap() {
+      if (!window.L) {
+        document.getElementById('map-note').textContent = '지도를 불러오지 못했어요. 목록과 길찾기 링크로 주차장을 확인하세요.';
+        disableMapButtons();
+        return;
+      }
+      mapUnavailable = false;
+      mapEngine = 'leaflet';
+      map = L.map('map', {zoomControl: false, scrollWheelZoom: false}).setView([36.1, 127.8], 7);
+      L.control.zoom({position: 'topright'}).addTo(map);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+      renderer = L.canvas({padding: 0.5});
+      showMarkers(latestPlaces);
+      if (latestCenter) setMapCenter(latestCenter);
+    }
+    function fallbackToLeaflet() {
+      if (window.L) { initLeafletMap(); return; }
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      css.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+      css.crossOrigin = '';
+      document.head.appendChild(css);
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
+      script.crossOrigin = '';
+      script.onload = initLeafletMap;
+      script.onerror = () => {
+        document.getElementById('map-note').textContent = '카카오 지도와 대체 지도를 불러오지 못했어요. 목록과 길찾기 링크로 주차장을 확인하세요.';
+        disableMapButtons();
+      };
+      document.head.appendChild(script);
+    }
+    function initKakaoMap() {
+      mapUnavailable = false;
+      mapEngine = 'kakao';
+      map = new kakao.maps.Map(document.getElementById('map'), {
+        center: new kakao.maps.LatLng(36.1, 127.8), level: 10
+      });
+      map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.TOPRIGHT);
+      showMarkers(latestPlaces);
+      if (latestCenter) setMapCenter(latestCenter);
+    }
+    function highlightCard(index) {
+      document.querySelectorAll('.place-card.is-active').forEach((card) => card.classList.remove('is-active'));
+      const btn = document.querySelector(`[data-marker="${index}"]`);
+      const card = btn ? btn.closest('.place-card') : null;
+      if (card) card.classList.add('is-active');
+    }
+    function showMarkers(places) {
+      latestPlaces = places;
+      if (mapUnavailable) disableMapButtons();
+      if (!map) return;
+      if (activeInfoWindow) { activeInfoWindow.close(); activeInfoWindow = null; }
+      markers.forEach((marker) => { if (marker) marker.remove(); });
+      markers = places.map((place, index) => {
+        if (place.lat === null || place.lon === null) return null;
+        if (mapEngine === 'kakao') {
+          const position = new kakao.maps.LatLng(place.lat, place.lon);
+          const marker = new kakao.maps.Marker({position});
+          marker.setMap(map);
+          const box = document.createElement('div');
+          box.style.padding = '7px 11px';
+          box.style.color = '#0f241f';
+          box.style.maxWidth = '230px';
+          const name = document.createElement('strong');
+          name.style.display = 'block';
+          name.style.fontWeight = '700';
+          name.style.fontSize = '12.5px';
+          name.style.lineHeight = '1.35';
+          name.textContent = place.name;
+          box.appendChild(name);
+          if (place.area || place.distance_km != null) {
+            const meta = document.createElement('span');
+            meta.style.display = 'block';
+            meta.style.marginTop = '3px';
+            meta.style.fontSize = '11px';
+            meta.style.color = '#475569';
+            meta.textContent = [place.distance_km != null ? `${place.distance_km}km` : '', place.area || ''].filter(Boolean).join(' · ');
+            box.appendChild(meta);
+          }
+          const info = new kakao.maps.InfoWindow({content: box});
+          const openInfo = () => {
+            if (activeInfoWindow && activeInfoWindow !== info) activeInfoWindow.close();
+            info.open(map, marker);
+            activeInfoWindow = info;
+          };
+          kakao.maps.event.addListener(marker, 'click', () => { highlightCard(index); openInfo(); });
+          return {
+            getLatLng: () => marker.getPosition(),
+            openPopup: openInfo,
+            remove: () => { if (activeInfoWindow === info) activeInfoWindow = null; info.close(); marker.setMap(null); }
+          };
+        }
+        const popup = document.createElement('div');
+        const titleEl = document.createElement('strong');
+        titleEl.className = 'map-popup-title';
+        titleEl.textContent = place.name;
+        popup.appendChild(titleEl);
+        if (place.area || place.distance_km != null) {
+          const metaEl = document.createElement('span');
+          metaEl.className = 'map-popup-meta';
+          metaEl.textContent = [place.distance_km != null ? `${place.distance_km}km` : '', place.area || ''].filter(Boolean).join(' · ');
+          popup.appendChild(metaEl);
+        }
+        const marker = L.circleMarker([place.lat, place.lon], {
+          renderer, radius: 7, color: '#ffffff', weight: 2.5,
+          fillColor: '#057a55', fillOpacity: 1
+        }).addTo(map).bindPopup(popup);
+        marker.on('click', () => highlightCard(index));
+        return marker;
+      });
+    }
+    function activatePlace(index) {
+      const marker = markers[index];
+      if (!marker) return;
+      highlightCard(index);
+      if (mapEngine === 'kakao') {
+        map.panTo(marker.getLatLng());
+        if (map.getLevel() > 3) map.setLevel(3);
+      } else map.setView(marker.getLatLng(), Math.max(map.getZoom(), 14));
+      marker.openPopup();
+      if (window.innerWidth <= 760) document.getElementById('map').scrollIntoView({behavior: 'smooth'});
+    }
+    if ({{ (kakao_map_key|length > 0)|tojson }}) {
+      if (window.kakao && window.kakao.maps) {
+        let loaded = false;
+        const timer = setTimeout(() => { if (!loaded) fallbackToLeaflet(); }, 6000);
+        kakao.maps.load(() => { loaded = true; clearTimeout(timer); initKakaoMap(); });
+      } else fallbackToLeaflet();
+    } else initLeafletMap();
+    window.addEventListener('parking:operation', (event) => {
+      const operation = event.detail;
+      if (operation.type === 'favorites') document.getElementById('favorite-heading').scrollIntoView({behavior: 'smooth', block: 'start'});
+      if (operation.type === 'map_select') activatePlace(operation.value);
+      if (operation.type === 'map_zoom' && map) {
+        if (mapEngine === 'kakao') map.setLevel(Math.max(1, Math.min(14, map.getLevel() + (operation.value === 'in' ? -1 : 1))));
+        else if (operation.value === 'in') map.zoomIn();
+        else map.zoomOut();
+      }
+    });
+    window.addEventListener('parking:search', (event) => {
+      const view = event.detail;
+      document.getElementById('radius').value = String(view.radius || 3);
+      if (view.center) document.getElementById('map-note').textContent = `검색 기준: ${view.location} (${Number(view.center[0]).toFixed(5)}, ${Number(view.center[1]).toFixed(5)})`;
+      const places = view.places || [];
+      const body = document.getElementById('results-body');
+      document.getElementById('location').value = view.location;
+      document.getElementById('place-type').value = view.place_type;
+      document.getElementById('result-count').textContent = `${places.length}곳`;
+      body.replaceChildren();
+      if (places.length) {
+        const list = document.createElement('ul'); list.className = 'places';
+        const types = {all: '전체', off_street: '노외 주차장', on_street: '노상 주차장'};
+        places.forEach((place, index) => {
+          const item = document.createElement('li'); item.className = 'place-card';
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'place';
+          if (place.lat != null && place.lon != null) button.dataset.marker = String(index); else button.disabled = true;
+          const heading = document.createElement('span'); heading.className = 'place-heading';
+          const nameWrap = document.createElement('span'); nameWrap.className = 'place-name-wrap';
+          const rank = document.createElement('span'); rank.className = 'place-rank'; rank.textContent = String(index + 1);
+          const name = document.createElement('strong'); name.textContent = place.name;
+          nameWrap.append(rank, name);
+          const free = document.createElement('span'); free.className = 'free'; free.textContent = '무료로 등록';
+          heading.append(nameWrap, free);
+          const address = document.createElement('small'); address.textContent = place.area;
+          const meta = document.createElement('span'); meta.className = 'place-meta';
+          const addPill = (text, extraClass = '') => {
+            const pill = document.createElement('span');
+            pill.className = 'meta-pill' + (extraClass ? ' ' + extraClass : '');
+            pill.textContent = text;
+            meta.appendChild(pill);
+          };
+          addPill(`${place.distance_km}km`, 'is-dist');
+          addPill(types[place.place_type] || '기타');
+          if (place.spaces) addPill(`${place.spaces}면`);
+          if (place.weekday_start && place.weekday_end) addPill(`평일 ${place.weekday_start}–${place.weekday_end}`);
+          addPill(place.reference_date ? `기준일 ${place.reference_date}` : '기준일 정보 없음');
+          if (place.provider) addPill(place.provider);
+          button.append(heading, address, meta); item.appendChild(button);
+          if (place.favorite_token || (place.lat != null && place.lon != null)) {
+            const footer = document.createElement('div'); footer.className = 'place-footer';
+            if (place.favorite_token) {
+              const favorite = document.createElement('button'); favorite.type = 'button'; favorite.className = 'favorite-action';
+              favorite.dataset.favoriteToken = place.favorite_token; favorite.dataset.favoriteKey = place.favorite_key; favorite.textContent = '☆ 즐겨찾기 추가'; footer.appendChild(favorite);
+            }
+            if (place.lat != null && place.lon != null) {
+              const link = document.createElement('a'); link.className = 'favorite-action';
+              link.href = `https://map.kakao.com/link/to/${encodeURIComponent(place.name)},${place.lat},${place.lon}`;
+              link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = '길찾기 ↗'; footer.appendChild(link);
+            }
+            item.appendChild(footer);
+          }
+          list.appendChild(item);
+        });
+        body.appendChild(list);
+      }
+      showMarkers(places);
+      latestCenter = view.center;
+      if (map && view.center) setMapCenter(view.center, 13);
+    });
+    document.getElementById('results-body').addEventListener('click', (event) => {
+      const button = event.target.closest('[data-marker]');
+      if (button) activatePlace(Number(button.dataset.marker));
+    });
+    {% if results is not none %}
+    showMarkers({{ results | tojson }});
+    {% if center %}latestCenter = {{ center | tojson }}; map && setMapCenter(latestCenter, 13);{% endif %}
+    {% endif %}
+  });
+</script>
+{% include '_chat_widget.html' %}
+</body>
+</html>

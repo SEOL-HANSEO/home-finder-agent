@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>활동 원본 기록 | 무료주차장 찾기</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('parking-theme') === 'dark' ? 'dark' : 'light'; } catch (_) { document.documentElement.dataset.theme = 'light'; }</script>
+  <style>
+    :root { --bg:#f3f7f5; --card:#fff; --ink:#0f241f; --muted:#5c756d; --line:#dbe7e1; --accent:#057a55; }
+    [data-theme="dark"] { --bg:#0b1412; --card:#121f1c; --ink:#ebf5f0; --muted:#93afa4; --line:#233a33; --accent:#34d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:40px 20px; background:var(--bg); color:var(--ink); font:15px/1.6 'Pretendard Variable','Pretendard',system-ui,sans-serif; }
+    .wrap { max-width:680px; margin:0 auto; }
+    a { display:inline-block; margin-bottom:18px; color:var(--accent); font-weight:700; text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    main { background:var(--card); border:1px solid var(--line); padding:28px 30px; border-radius:22px; box-shadow:0 16px 40px -12px rgba(10,41,34,0.12); }
+    h1 { margin:0 0 20px; font-size:24px; letter-spacing:-0.03em; }
+    dl { margin:0; display:grid; grid-template-columns:140px minmax(0,1fr); gap:12px 16px; }
+    dt { font-weight:700; color:var(--muted); font-size:13.5px; }
+    dd { margin:0; overflow-wrap:anywhere; font-weight:600; }
+    @media (max-width:520px) { dl { grid-template-columns:1fr; gap:4px; } dt { margin-top:10px; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <a href="{{ url_for('parking_demo.admin') }}#report">← 보고서로 돌아가기</a>
+  <main>
+    <h1>활동 원본 기록</h1>
+    <dl>
+      <dt>기록 번호</dt><dd>{{ log.id }}</dd>
+      <dt>시각 (UTC)</dt><dd>{{ log.created_at }}</dd>
+      <dt>계정 별칭</dt><dd>{{ log.actor_alias }}</dd>
+      <dt>행동</dt><dd>{{ log.action }}</dd>
+      <dt>판정</dt><dd>{{ log.outcome }}</dd>
+      <dt>결과 수</dt><dd>{{ log.result_count }}</dd>
+      <dt>제공자 호출</dt><dd>{{ log.provider_calls }}</dd>
+    </dl>
+  </main>
+</div>
+</body>
+</html>
