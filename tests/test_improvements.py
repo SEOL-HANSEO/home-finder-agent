@@ -13,8 +13,10 @@ import unittest
 from unittest.mock import patch
 
 from flask import Flask
+from werkzeug.exceptions import InternalServerError, ServiceUnavailable, TooManyRequests
 
 import ai_assistant
+from app import app as production_app
 import nearby
 import parking_demo as demo_mod
 from parking_demo import parking_demo
@@ -27,6 +29,62 @@ import supabase_store as store
 
 
 USER = {"id": "00000000-0000-0000-0000-000000000001", "email": "user@example.com"}
+
+
+class ErrorPageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        instance = patch.object(production_app, "instance_path", tmp.name)
+        instance.start()
+        self.addCleanup(instance.stop)
+        self.client = production_app.test_client()
+
+    def test_html_errors_keep_status_and_offer_recovery(self):
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "test-token"
+        with patch("parking_demo.check_rate_limit", side_effect=TooManyRequests(retry_after=30)):
+            limited = self.client.post("/", data={"form_token": "test-token", "action": "search",
+                                                  "location": "서울역", "place_type": "all"})
+        self.assertEqual(limited.headers["Retry-After"], "30")
+        with patch("parking_demo.current_user", side_effect=InternalServerError("internal-only detail")):
+            failed = self.client.get("/")
+        self.assertNotIn("internal-only detail", failed.get_data(as_text=True))
+        with patch("parking_demo.current_user", side_effect=ServiceUnavailable()):
+            unavailable = self.client.get("/")
+        cases = (
+            (self.client.post("/", data={"form_token": "test-token"}), 400, "요청 내용을 확인해 주세요"),
+            (self.client.get("/admin"), 401, "로그인 후 이용할 수 있어요"),
+            (self.client.post("/"), 403, "화면이 만료됐을 수 있어요"),
+            (self.client.get("/does-not-exist-404-check"), 404, "페이지를 찾을 수 없어요"),
+            (limited, 429, "요청이 너무 많아요"),
+            (failed, 500, "서비스에 문제가 생겼어요"),
+            (unavailable, 503, "지금은 서비스를 이용하기 어려워요"),
+        )
+        for response, status, message in cases:
+            with self.subTest(status=status):
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.mimetype, "text/html")
+                body = response.get_data(as_text=True)
+                self.assertIn(message, body)
+                self.assertIn('href="/">홈으로 돌아가기', body)
+                self.assertIn("parking-theme", body)
+                self.assertEqual(response.headers["Cache-Control"], "no-store")
+                if status == 401:
+                    self.assertIn('href="/account/login">로그인', body)
+
+    def test_api_errors_and_explicit_json_accept_use_message_payloads(self):
+        cases = (
+            (self.client.get("/favorites"), 401),
+            (self.client.get("/favorites/unknown"), 404),
+            (self.client.post("/assistant"), 403),
+            (self.client.post("/admin/chat-confirm"), 403),
+            (self.client.get("/unknown", headers={"Accept": "application/json"}), 404),
+        )
+        for response, status in cases:
+            with self.subTest(status=status):
+                self.assertEqual(response.status_code, status)
+                self.assertIsInstance(response.get_json()["message"], str)
 
 
 class JointReviewImprovementTests(unittest.TestCase):
