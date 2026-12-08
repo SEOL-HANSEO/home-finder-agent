@@ -254,11 +254,12 @@
     .account strong {
       font-size: 13px;
       font-weight: 700;
-      color: var(--ink-secondary);
       padding: 6px 12px;
       border-radius: 999px;
       background: var(--accent-soft);
       color: var(--accent-soft-ink);
+      max-width: 100%;
+      overflow-wrap: anywhere;
     }
     .account button, .account a {
       font-size: 12.5px;
@@ -1181,6 +1182,43 @@
       background: var(--surface);
     }
 
+    .guest-fav-sample {
+      margin-top: 16px;
+      padding: 15px 18px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--line);
+    }
+    .guest-fav-sample-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 6px;
+    }
+    .guest-fav-sample-badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-soft-ink);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .guest-fav-sample strong { display: block; font-size: 14.5px; color: var(--ink); }
+    .guest-fav-sample small { display: block; color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+    .guest-fav-sample .favorite-fee-alert {
+      display: inline-block;
+      margin-top: 8px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-line);
+      color: var(--warn-ink);
+      font-size: 12px;
+      font-weight: 700;
+    }
     .guest-fav-cta {
       margin-top: 16px;
       padding: 18px 20px;
@@ -1504,7 +1542,7 @@
       .at-a-glance { padding: 20px; border-radius: 20px; }
       .at-a-glance strong { font-size: 34px; }
       .fields select { padding-inline: 10px; }
-      .work-area { display: flex; flex-direction: column-reverse; border-radius: 20px; }
+      .work-area { display: flex; flex-direction: column; border-radius: 20px; }
       .mobile-results {
         display: flex;
         flex-wrap: wrap;
@@ -1530,6 +1568,7 @@
       }
       .flow-node { min-height: 84px; padding: 10px; }
       .code-steps { grid-template-columns: 1fr; }
+      footer { padding-bottom: 88px; }
     }
   </style>
 </head>
@@ -1551,10 +1590,12 @@
         <button type="button" class="theme-toggle" id="theme-toggle" aria-label="화면 모드 전환">다크 모드</button>
         <form class="account" method="post" action="{{ url_for('parking_demo.parking') }}">
           <input type="hidden" name="form_token" value="{{ form_token }}">
-          {% if alias %}
+          {% if demo_mode %}
+            <strong>테스트 모드 중</strong><a href="{{ url_for('parking_demo.admin_demo') }}">관리자 (테스트)</a><button formaction="{{ url_for('parking_demo.toggle_demo_mode') }}" name="action" value="stop">테스트 종료</button>
+          {% elif alias %}
             <strong>{{ alias }}님</strong>{% if admin %}<a href="{{ url_for('parking_demo.admin') }}">관리자</a>{% endif %}<button name="action" value="logout">로그아웃</button>
           {% else %}
-            <a href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a><a href="{{ url_for('parking_demo.account', mode='signup') }}">회원가입</a>
+            <button formaction="{{ url_for('parking_demo.toggle_demo_mode') }}" name="action" value="start">테스트 모드</button><a href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a><a href="{{ url_for('parking_demo.account', mode='signup') }}">회원가입</a>
           {% endif %}
         </form>
       </div>
@@ -1563,7 +1604,7 @@
   <main>
     <div class="sub-bar">
       <div class="breadcrumb">홈 <span>/</span> 주차장 검색 <span>/</span> <strong>무료주차장</strong></div>
-      {% if alias %}<details class="account-id-details"><summary>내 계정 ID 보기</summary><code>{{ user_id }}</code></details>{% endif %}
+      {% if user_id %}<details class="account-id-details"><summary>내 계정 ID 보기</summary><code>{{ user_id }}</code></details>{% elif demo_mode %}<span class="account-id-details">게스트 테스트 모드 세션 (실제 DB·메일 미반영)</span>{% endif %}
     </div>
 
     <div class="heading">
@@ -1572,10 +1613,13 @@
         <h1>가까운 곳에서<br><span>편하게 무료 주차하세요.</span></h1>
         <p>목적지 반경 안의 무료 주차장을 거리순으로 찾고, 지도와 길찾기·유료 전환 알림까지 한 화면에서 확인하세요.</p>
       </div>
-      <a class="data-source" href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">공공데이터 출처 확인 ↗</a>
+      <div class="result-actions">
+        <a class="data-source" href="{{ url_for('parking_demo.admin_demo') }}">관리자 대시보드 미리보기 (샘플) →</a>
+        <a class="data-source" href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">공공데이터 출처 확인 ↗</a>
+      </div>
     </div>
 
-    {% set current_radius = request.form.get('radius', session.get('search_view', {}).get('radius', 3)|string) %}
+    {% set current_radius = request.form.get('radius', (demo_resume_search.radius if demo_resume_search else session.get('search_view', {}).get('radius', 3))|string) %}
     {% set submitted_location = request.form.get('location', '')|trim %}
     {% set search_failed = message and results is none and request.form.get('action') == 'search' and submitted_location and submitted_location|length <= 100 and request.form.get('place_type') in place_types %}
 
@@ -1620,7 +1664,16 @@
             <p>입력한 검색 조건은 그대로 남아 있어요. 잠시 뒤 다시 시도하거나 주소를 바꿔 검색해 보세요.</p>
             <div class="result-actions"><button id="parking-search-retry" class="result-action" type="submit" form="parking-search-form" name="action" value="search">다시 시도</button></div>
           </div>
-        {% elif message %}<p class="message" role="status">{{ message }}</p>{% endif %}
+        {% elif message or (demo_resume_search and results is none) %}
+          <div class="message" role="status">
+            {% if message %}<p>{{ message }}</p>{% endif %}
+            {% if demo_resume_search and results is none %}
+            <div class="result-actions"{% if message %} style="margin-top:10px"{% endif %}>
+              <button type="submit" class="result-action" form="parking-search-form" name="action" value="search">방금 검색한 ‘{{ demo_resume_search.location }}’ 전체 결과 보기 →</button>
+            </div>
+            {% endif %}
+          </div>
+        {% endif %}
       </section>
 
       <aside class="at-a-glance" aria-label="검색 범위 안내">
@@ -1730,14 +1783,29 @@
       <p id="favorite-fee-status" role="status"></p>
       <div class="email-alert-settings" id="email-alerts">
         <label><input id="email-alert-toggle" type="checkbox" aria-describedby="email-alert-help" disabled> 유료 전환 이메일 받기</label>
-        <p id="email-alert-help">가입할 때 인증한 주소로 보내요. 발송 작업은 예약 시간에 공공데이터를 확인해요.</p>
+        <p id="email-alert-help">{{ '테스트 모드에서는 현재 브라우저 세션에만 켜기·끄기가 저장되며 실제 이메일은 발송되지 않아요.' if demo_mode else '가입할 때 인증한 주소로 보내요. 발송 작업은 예약 시간에 공공데이터를 확인해요.' }}</p>
         <p id="email-alert-status" role="status"></p>
       </div>
       <ul id="favorite-list" class="favorite-list"><li>즐겨찾기를 불러오는 중입니다.</li></ul>
       {% else %}
+      <div class="guest-fav-sample" aria-label="유료 전환 알림 체험 예시">
+        <div class="guest-fav-sample-head">
+          <span class="guest-fav-sample-badge">체험 예시 (샘플)</span>
+          <small style="margin:0">실제 즐겨찾기는 로그인 후 저장·알림 설정 가능</small>
+        </div>
+        <strong>배방읍 행정복지센터 부설주차장 (예시)</strong>
+        <small>충청남도 아산시 배방읍 일대 · 즐겨찾기 저장 후 공공데이터 요금 변동 감지 시 자동 표시</small>
+        <span class="favorite-fee-alert">무료 → 유료로 표시 변경 · 공공데이터포털 · 데이터 기준일 예시</span>
+      </div>
       <div class="guest-fav-cta">
-        <p>로그인하면 주변 무료 주차장을 무제한으로 확인하고, 즐겨찾기와 유료 전환 알림을 이용할 수 있어요.</p>
-        <a class="guest-fav-btn" href="{{ url_for('parking_demo.account', mode='login') }}">로그인하고 즐겨찾기 사용하기 →</a>
+        <p>로그인하거나 <strong>테스트 모드</strong>를 켜면 전체 검색 결과, 즐겨찾기 추가·삭제, 유료 전환 알림, 관리자 화면까지 바로 써볼 수 있어요.</p>
+        <div class="result-actions">
+          <form method="post" action="{{ url_for('parking_demo.toggle_demo_mode') }}">
+            <input type="hidden" name="form_token" value="{{ form_token }}">
+            <button type="submit" class="primary" name="action" value="start">테스트 모드 시작 (게스트) →</button>
+          </form>
+          <a class="guest-fav-btn" href="{{ url_for('parking_demo.account', mode='login') }}">로그인하고 사용하기</a>
+        </div>
       </div>
       {% endif %}
     </section>
@@ -1817,7 +1885,7 @@
   <footer>
     <div class="footer-inner">
       <span>출처: 지방자치단체, <a href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">전국주차장정보표준데이터</a> (공공데이터포털)</span>
-      <span>원본 데이터에서 무료 항목을 추려 안내합니다.</span>
+      <span>실시간 빈자리 정보는 제공되지 않으며 현장 요금·운영시간은 방문 전 확인이 필요합니다. AI 도우미 이용 시 입력 내용이 Google Gemini에 전송됩니다.</span>
     </div>
   </footer>
 </div>
@@ -1848,6 +1916,13 @@
         return;
       }
       if (event.defaultPrevented || (event.submitter !== button && (!retry || event.submitter !== retry))) return;
+      if (!locationInput.value.trim()) {
+        event.preventDefault();
+        status.classList.remove('is-loading');
+        status.textContent = '검색할 지역이나 주소를 입력해 주세요.';
+        locationInput.focus();
+        return;
+      }
 
       // Keep the native submitter enabled so its action=search is sent with the form.
       button.setAttribute('aria-disabled', 'true');
@@ -1940,8 +2015,9 @@
     function showEmailSetting(data) {
       emailToggle.checked = data.enabled;
       emailToggle.disabled = !data.confirmed && !data.enabled;
-      emailStatus.textContent = data.enabled ? '이메일 알림이 켜져 있어요.'
-        : data.confirmed ? '이메일 알림이 꺼져 있어요.' : '가입 이메일을 인증하면 알림을 켤 수 있어요.';
+      const suffix = data.demo ? ' (체험 세션 · 실제 메일 미발송)' : '';
+      emailStatus.textContent = data.enabled ? '이메일 알림이 켜져 있어요.' + suffix
+        : data.confirmed ? '이메일 알림이 꺼져 있어요.' + suffix : '가입 이메일을 인증하면 알림을 켤 수 있어요.';
     }
     emailStatus.textContent = '이메일 알림 설정 확인 중…';
     request(emailEndpoint).then(showEmailSetting).catch(error => { emailStatus.textContent = error.message; });
@@ -2279,6 +2355,7 @@
     let markers = [];
     let latestPlaces = [];
     let latestCenter = null;
+    let pendingMapIndex = null;
     function disableMapButtons() {
       mapUnavailable = true;
       document.querySelectorAll('#results-body [data-marker]').forEach((btn) => { btn.disabled = true; });
@@ -2306,6 +2383,7 @@
       renderer = L.canvas({padding: 0.5});
       showMarkers(latestPlaces);
       if (latestCenter) setMapCenter(latestCenter);
+      if (pendingMapIndex !== null) { const idx = pendingMapIndex; pendingMapIndex = null; activatePlace(idx); }
     }
     function fallbackToLeaflet() {
       if (window.L) { initLeafletMap(); return; }
@@ -2335,6 +2413,7 @@
       map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.TOPRIGHT);
       showMarkers(latestPlaces);
       if (latestCenter) setMapCenter(latestCenter);
+      if (pendingMapIndex !== null) { const idx = pendingMapIndex; pendingMapIndex = null; activatePlace(idx); }
     }
     function highlightCard(index) {
       document.querySelectorAll('.place-card.is-active').forEach((card) => card.classList.remove('is-active'));
@@ -2408,7 +2487,10 @@
     }
     function activatePlace(index) {
       const marker = markers[index];
-      if (!marker) return;
+      if (!marker) {
+        if (!map && index >= 0) pendingMapIndex = index;
+        return;
+      }
       highlightCard(index);
       if (mapEngine === 'kakao') {
         map.panTo(marker.getLatLng());

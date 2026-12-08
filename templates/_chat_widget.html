@@ -351,10 +351,22 @@
   const close = document.getElementById('floating-chat-close');
   const log = document.getElementById('floating-chat-log');
   const form = document.getElementById('floating-chat-form');
-  const storageKey = 'parking-chat-v1';
+  const isDemoMode = {{ demo_mode | default(false) | tojson }};
+  const storageKey = isDemoMode ? 'parking-chat-demo-v1' : 'parking-chat-v2';
   const adminConfirmUrl = {{ url_for('parking_demo.confirm_chat_admin_action') | tojson }};
+  const resetChatStorage = {{ reset_chat_storage | default(false) | tojson }};
   const loginFavorite = {{ login_favorite_feedback | default(none) | tojson }};
   const loginFavoriteError = {{ login_favorite_error | default(none) | tojson }};
+  try {
+    sessionStorage.removeItem('parking-chat-v1');
+    if (!isDemoMode) sessionStorage.removeItem('parking-chat-demo-v1');
+    if (resetChatStorage) {
+      sessionStorage.removeItem('parking-chat-v2');
+      sessionStorage.removeItem('parking-chat-demo-v1');
+      sessionStorage.removeItem('parking-pending-operation');
+      sessionStorage.removeItem('parking-pending-favorite');
+    }
+  } catch (_) {}
   let state = {open: false, messages: []};
   try { const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null'); if (saved && Array.isArray(saved.messages)) state = {open: !!saved.open, messages: saved.messages.slice(-16)}; } catch (_) {}
   if (loginFavorite) { state.open = true; state.messages.push({role: 'assistant', text: `${loginFavorite.place_name} · 첫 결과: ${loginFavorite.result_label} · 선택한 행동: ${loginFavorite.next_action}`}); }
@@ -428,7 +440,7 @@
       form.elements.message.focus();
     });
   });
-  launch.addEventListener('click', () => { state.open = !state.open; render(); if (state.open) form.elements.message.focus(); });
+  launch.addEventListener('click', () => { state.open = !state.open; render(); if (state.open) close.focus(); });
   close.addEventListener('click', () => { state.open = false; render(); launch.focus(); });
   document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && state.open) { state.open = false; render(); launch.focus(); } });
   form.addEventListener('submit', async (event) => {
