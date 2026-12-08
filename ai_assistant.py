@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 from supabase_store import setting
 
 MODEL = "gemini-3.1-flash-lite"
-FALLBACK_MODELS = ("gemini-3.1-flash-lite-preview", "gemini-2.5-flash-lite", "gemini-2.5-flash")
+FALLBACK_MODELS = ("gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite-preview")
 URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
 _active_model = None
 
@@ -37,7 +37,7 @@ def _post_gemini(payload, *, timeout=25):
                 _active_model = model_name
             return data
         except HTTPError as error:
-            if error.code == 404:
+            if error.code in (404, 503):
                 last_http_error = error
                 continue
             raise
