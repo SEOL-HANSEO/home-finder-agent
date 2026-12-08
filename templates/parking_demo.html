@@ -2584,9 +2584,8 @@
     showMarkers({{ results | tojson }});
     {% if center %}latestCenter = {{ center | tojson }}; map && setMapCenter(latestCenter, 13);{% endif %}
     {% endif %}
-    const isAdminViewer = {{ admin | default(false) | tojson }};
     const stayOnHome = new URLSearchParams(window.location.search).get('stay') === '1';
-    if (!isAdminViewer && !stayOnHome) {
+    if (!stayOnHome) {
       let redirecting = false;
       const pollPresentation = async () => {
         if (redirecting || document.hidden) return;
@@ -2601,12 +2600,12 @@
             toast.style.cssText = 'position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:rgba(7,20,17,0.88);color:#eefaf4;font:800 20px/1.5 var(--font-sans);text-align:center;padding:24px;';
             toast.textContent = '발표 모드가 시작되어 발표 화면으로 이동합니다…';
             document.body.appendChild(toast);
-            setTimeout(() => { window.location.assign('{{ url_for("parking_demo.pitch_deck") }}?live=1'); }, 450);
+            setTimeout(() => { window.location.assign('{{ url_for("parking_demo.pitch_deck") }}?live=1'); }, 350);
           }
         } catch (_) {}
       };
       pollPresentation();
-      setInterval(pollPresentation, 4000);
+      setInterval(pollPresentation, 2500);
       document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPresentation(); });
     }
   });
