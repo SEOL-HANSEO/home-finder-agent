@@ -1028,6 +1028,52 @@ class JointReviewImprovementTests(unittest.TestCase):
         with self.assertRaises(demo_mod.ReportReviewError):
             demo_mod.review_report_claims("활동 기록은 한도 내에서 99건입니다.", stats)
 
+    def test_presentation_public_pitch_and_admin_only_broadcast_remote(self):
+        # 1) Public /pitch, allowlisted images, and /presentation/status work without login; unknown image is 404
+        pitch = self.client.get("/pitch")
+        self.assertEqual(pitch.status_code, 200)
+        self.assertIn("무료주차장 찾기", pitch.data.decode("utf-8"))
+        img_ok = self.client.get("/pitch/img/01_home_search.png")
+        self.assertEqual((img_ok.status_code, img_ok.mimetype), (200, "image/png"))
+        self.assertEqual(self.client.get("/pitch/img/../../.env").status_code, 404)
+        self.assertEqual(self.client.get("/pitch/img/other.png").status_code, 404)
+        st0 = self.client.get("/presentation/status")
+        self.assertEqual((st0.status_code, st0.json["active"], st0.json["slide"]), (200, False, 0))
+
+        # 2) Guest, demo mode, and non-admin cannot control presentation broadcast
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+        self.assertEqual(self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "start"}).status_code, 401)
+        self.assertNotIn('id="pitch-remote-form"', self.client.get("/demo/admin").data.decode("utf-8"))
+        with self.client.session_transaction() as session:
+            session["access_token"] = "user-tok"
+            session["parking_form_token"] = "csrf"
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=False),
+        ):
+            self.assertEqual(self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "start"}).status_code, 403)
+
+        # 3) Real admin can start, navigate slides (next/goto/prev), and stop broadcast
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=True),
+        ):
+            hdr = {"X-Requested-With": "fetch", "Accept": "application/json"}
+            r_start = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "start"}, headers=hdr)
+            self.assertEqual((r_start.status_code, r_start.json["active"], r_start.json["slide"]), (200, True, 0))
+            r_next = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "next"}, headers=hdr)
+            self.assertEqual((r_next.status_code, r_next.json["slide"]), (200, 1))
+            r_goto = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "goto", "slide": "4"}, headers=hdr)
+            self.assertEqual((r_goto.status_code, r_goto.json["slide"]), (200, 4))
+            r_prev = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "prev"}, headers=hdr)
+            self.assertEqual((r_prev.status_code, r_prev.json["slide"]), (200, 3))
+            live_st = self.client.get("/presentation/status").json
+            self.assertEqual((live_st["active"], live_st["slide"]), (True, 3))
+            r_stop = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "stop"}, headers=hdr)
+            self.assertEqual((r_stop.status_code, r_stop.json["active"]), (200, False))
+            self.assertFalse(self.client.get("/presentation/status").json["active"])
+
 
 if __name__ == "__main__":
     unittest.main()

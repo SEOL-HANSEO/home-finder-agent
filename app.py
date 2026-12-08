@@ -37,7 +37,7 @@ def show_error(error):
     response = error.get_response()
     response.headers["Cache-Control"] = "no-store"
     response.vary.add("Accept")
-    json_path = request.path in {"/favorites", "/assistant", "/admin/chat-confirm"} or request.path.startswith("/favorites/")
+    json_path = request.path in {"/favorites", "/assistant", "/admin/chat-confirm", "/admin/presentation", "/presentation/status"} or request.path.startswith("/favorites/")
     if json_path or request.accept_mimetypes.best_match(("text/html", "application/json")) == "application/json":
         response.set_data(app.json.dumps({"message": message}))
         response.mimetype = "application/json"
