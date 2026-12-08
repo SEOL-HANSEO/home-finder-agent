@@ -1090,6 +1090,10 @@ class JointReviewImprovementTests(unittest.TestCase):
             r_stop = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "stop"}, headers=hdr)
             self.assertEqual((r_stop.status_code, r_stop.json["active"]), (200, False))
             self.assertFalse(self.client.get("/presentation/status").json["active"])
+            # Admin revocation immediately invalidates fast admin cache
+            with patch("parking_demo.store.is_owner", return_value=True), patch("parking_demo.store.call"):
+                demo_mod.set_administrator(USER, "user-tok", "00000000-0000-0000-0000-000000000002", False)
+            self.assertEqual(len(demo_mod._admin_fast_cache), 0)
         guest_pitch = self.app.test_client().get("/pitch").data.decode("utf-8")
         self.assertIn('"isAdmin": false', guest_pitch)
         self.assertIn('"csrfToken": ""', guest_pitch)

@@ -38,6 +38,7 @@ _refresh_locks = {}
 _pres_lock = threading.Lock()
 _pres_cache = {}  # instance_path -> state dict
 _admin_fast_cache = {}  # (sid, token_hash) -> expires_monotonic
+_admin_cache_epoch = 0
 
 
 class ReportReviewError(Exception):
@@ -160,6 +161,10 @@ def set_administrator(actor, token, target, grant):
                    body={"user_id": target}, prefer="resolution=ignore-duplicates,return=minimal")
     else:
         store.call("/rest/v1/parking_admins?user_id=eq." + target, method="DELETE", token=token, prefer="return=minimal")
+    global _admin_cache_epoch
+    with _pres_lock:
+        _admin_cache_epoch += 1
+        _admin_fast_cache.clear()
 
 
 def select_place(items, number=0, name="", default_first=False):
@@ -1513,80 +1518,79 @@ def get_presentation_state():
         cached = _pres_cache.get(cache_key)
         if cached is not None:
             return dict(cached)
-    with closing(_presentation_db()) as db:
-        row = db.execute(
-            "SELECT active, slide, flow_scenario, flow_step, updated_at FROM presentation_state WHERE id = 1"
-        ).fetchone()
-    if not row:
-        state = {
-            "active": False,
-            "slide": 0,
-            "total_slides": PRESENTATION_SLIDES,
-            "flow_scenario": "search",
-            "flow_step": 0,
-            "updated_at": 0.0,
-        }
-    else:
-        slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
-        scenario = row[2] if row[2] in PRESENTATION_SCENARIOS else "search"
-        flow_step = max(0, min(5, int(row[3])))
-        state = {
-            "active": bool(row[0]),
-            "slide": slide,
-            "total_slides": PRESENTATION_SLIDES,
-            "flow_scenario": scenario,
-            "flow_step": flow_step,
-            "updated_at": float(row[4]),
-        }
-    with _pres_lock:
+        with closing(_presentation_db()) as db:
+            row = db.execute(
+                "SELECT active, slide, flow_scenario, flow_step, updated_at FROM presentation_state WHERE id = 1"
+            ).fetchone()
+        if not row:
+            state = {
+                "active": False,
+                "slide": 0,
+                "total_slides": PRESENTATION_SLIDES,
+                "flow_scenario": "search",
+                "flow_step": 0,
+                "updated_at": 0.0,
+            }
+        else:
+            slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
+            scenario = row[2] if row[2] in PRESENTATION_SCENARIOS else "search"
+            flow_step = max(0, min(5, int(row[3])))
+            state = {
+                "active": bool(row[0]),
+                "slide": slide,
+                "total_slides": PRESENTATION_SLIDES,
+                "flow_scenario": scenario,
+                "flow_step": flow_step,
+                "updated_at": float(row[4]),
+            }
         _pres_cache[cache_key] = dict(state)
-    return state
+        return state
 
 
 def set_presentation_state(active=None, slide=None, step=None, flow_scenario=None, flow_step=None):
     cache_key = str(current_app.instance_path)
     now_ts = datetime.now(timezone.utc).timestamp()
-    with closing(_presentation_db()) as db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute(
-            "SELECT active, slide, flow_scenario, flow_step FROM presentation_state WHERE id = 1"
-        ).fetchone()
-        cur_active = bool(row[0]) if row else False
-        cur_slide = int(row[1]) if row else 0
-        cur_scenario = row[2] if (row and row[2] in PRESENTATION_SCENARIOS) else "search"
-        cur_fstep = int(row[3]) if row else 0
-        next_active = cur_active if active is None else bool(active)
-        if slide is not None:
-            next_slide = max(0, min(PRESENTATION_SLIDES - 1, int(slide)))
-        elif step is not None:
-            next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide + int(step)))
-        else:
-            next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide))
-        next_scenario = flow_scenario if flow_scenario in PRESENTATION_SCENARIOS else cur_scenario
-        next_fstep = max(0, min(5, int(flow_step))) if flow_step is not None else cur_fstep
-        db.execute(
-            "INSERT INTO presentation_state (id, active, slide, flow_scenario, flow_step, updated_at) "
-            "VALUES (1, ?, ?, ?, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET active = excluded.active, slide = excluded.slide, "
-            "flow_scenario = excluded.flow_scenario, flow_step = excluded.flow_step, updated_at = excluded.updated_at",
-            (1 if next_active else 0, next_slide, next_scenario, next_fstep, now_ts),
-        )
-        db.commit()
-    state = {
-        "active": next_active,
-        "slide": next_slide,
-        "total_slides": PRESENTATION_SLIDES,
-        "flow_scenario": next_scenario,
-        "flow_step": next_fstep,
-        "updated_at": now_ts,
-    }
     with _pres_lock:
+        with closing(_presentation_db()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT active, slide, flow_scenario, flow_step FROM presentation_state WHERE id = 1"
+            ).fetchone()
+            cur_active = bool(row[0]) if row else False
+            cur_slide = int(row[1]) if row else 0
+            cur_scenario = row[2] if (row and row[2] in PRESENTATION_SCENARIOS) else "search"
+            cur_fstep = int(row[3]) if row else 0
+            next_active = cur_active if active is None else bool(active)
+            if slide is not None:
+                next_slide = max(0, min(PRESENTATION_SLIDES - 1, int(slide)))
+            elif step is not None:
+                next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide + int(step)))
+            else:
+                next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide))
+            next_scenario = flow_scenario if flow_scenario in PRESENTATION_SCENARIOS else cur_scenario
+            next_fstep = max(0, min(5, int(flow_step))) if flow_step is not None else cur_fstep
+            db.execute(
+                "INSERT INTO presentation_state (id, active, slide, flow_scenario, flow_step, updated_at) "
+                "VALUES (1, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET active = excluded.active, slide = excluded.slide, "
+                "flow_scenario = excluded.flow_scenario, flow_step = excluded.flow_step, updated_at = excluded.updated_at",
+                (1 if next_active else 0, next_slide, next_scenario, next_fstep, now_ts),
+            )
+            db.commit()
+        state = {
+            "active": next_active,
+            "slide": next_slide,
+            "total_slides": PRESENTATION_SLIDES,
+            "flow_scenario": next_scenario,
+            "flow_step": next_fstep,
+            "updated_at": now_ts,
+        }
         _pres_cache[cache_key] = dict(state)
-    return state
+        return state
 
 
 def _verify_presentation_admin():
-    """Verify real admin for presentation remote with 60s per-(sid, token) fast cache."""
+    """Verify real admin for presentation remote with 5s fast cache, cleared immediately on admin changes."""
     import time as _time
     token = session.get("access_token")
     if not token:
@@ -1594,6 +1598,7 @@ def _verify_presentation_admin():
     cache_key = (session.sid, hashlib.sha256(token.encode("utf-8")).hexdigest())
     now_mono = _time.monotonic()
     with _pres_lock:
+        epoch_before = _admin_cache_epoch
         exp = _admin_fast_cache.get(cache_key, 0.0)
     if exp > now_mono:
         return
@@ -1607,9 +1612,10 @@ def _verify_presentation_admin():
         abort(503, "관리자 권한을 확인하지 못했습니다.")
     fresh_key = (session.sid, hashlib.sha256(session["access_token"].encode("utf-8")).hexdigest())
     with _pres_lock:
-        if len(_admin_fast_cache) > 64:
-            _admin_fast_cache.clear()
-        _admin_fast_cache[fresh_key] = now_mono + 60.0
+        if _admin_cache_epoch == epoch_before:
+            if len(_admin_fast_cache) > 64:
+                _admin_fast_cache.clear()
+            _admin_fast_cache[fresh_key] = now_mono + 5.0
 
 
 @parking_demo.get("/pitch")
