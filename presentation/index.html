@@ -1,0 +1,1441 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>무료주차장 찾기 — 3분 발표 슬라이드 (PPT)</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
+  <style>
+    :root {
+      --stage-bg: #181d1b;
+      --paper: #ffffff;
+      --paper-soft: #f5f9f7;
+      --ink: #11221d;
+      --ink-sec: #364e47;
+      --muted: #667d76;
+      --line: #dbe7e1;
+      --accent: #057a55;
+      --accent-soft: #e7f6f0;
+      --font: 'Pretendard Variable', 'Pretendard', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--stage-bg);
+      color: var(--ink);
+      font-family: var(--font);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    :focus-visible { outline: 3px solid #10b981; outline-offset: 2px; }
+
+    /* Centered 16:9 Projector Stage with exact 1280x720 proportional scaling */
+    .viewport {
+      width: 100vw;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 14px 18px 56px;
+    }
+    .scale-box {
+      position: relative;
+      flex: none;
+    }
+    .deck-frame {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1280px;
+      height: 720px;
+      background: var(--paper);
+      border-radius: 10px;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      transform-origin: top left;
+    }
+
+    /* Individual 1280x720 PPT Slide */
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      padding: 46px 60px 30px;
+      background: var(--paper);
+    }
+    .slide.is-active {
+      display: flex;
+      animation: slideFade 0.22s ease-out;
+    }
+    @keyframes slideFade {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .slide::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 7px;
+      background: linear-gradient(90deg, #057a55 0%, #10b981 65%, #34d399 100%);
+    }
+
+    /* Slide Header */
+    .slide-head {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid var(--line);
+    }
+    .kicker {
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--accent);
+      margin-bottom: 4px;
+    }
+    .slide-title {
+      margin: 0;
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      word-break: keep-all;
+    }
+    .slide-title em { font-style: normal; color: var(--accent); }
+    .time-tag {
+      flex: none;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--muted);
+      background: var(--paper-soft);
+      border: 1px solid var(--line);
+      padding: 6px 14px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    /* Slide Body & Footer */
+    .slide-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .slide-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      margin-top: 14px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .slide-foot strong { color: var(--ink-sec); }
+
+    /* SLIDE 1 */
+    .s1-grid {
+      display: grid;
+      grid-template-columns: 580px 1fr;
+      gap: 40px;
+      align-items: center;
+      height: 100%;
+    }
+    .s1-badge {
+      display: inline-block;
+      padding: 6px 15px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+    .s1-title {
+      margin: 0;
+      font-size: 48px;
+      font-weight: 900;
+      line-height: 1.15;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+    }
+    .s1-sub {
+      margin: 14px 0 24px;
+      font-size: 19px;
+      line-height: 1.55;
+      color: var(--ink-sec);
+      word-break: keep-all;
+    }
+    .s1-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .s1-list li {
+      display: grid;
+      grid-template-columns: 42px 1fr;
+      gap: 14px;
+      align-items: start;
+      padding: 14px 16px;
+      border-radius: 13px;
+      background: var(--paper-soft);
+      border: 1px solid var(--line);
+    }
+    .s1-icon {
+      width: 42px; height: 42px;
+      border-radius: 11px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+    .s1-list strong {
+      display: block;
+      font-size: 17px;
+      font-weight: 800;
+      margin-bottom: 3px;
+      color: var(--ink);
+    }
+    .s1-list span {
+      display: block;
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--ink-sec);
+      word-break: keep-all;
+    }
+
+    /* Screenshot Card (Click button or drag-and-drop) */
+    .shot-card {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      max-height: 540px;
+      border-radius: 14px;
+      border: 1.5px solid var(--line);
+      background: var(--paper-soft);
+      overflow: hidden;
+    }
+    .shot-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      background: #e9f2ee;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-sec);
+    }
+    .shot-dots { display: inline-flex; gap: 6px; align-items: center; }
+    .shot-dots i { width: 9px; height: 9px; border-radius: 50%; background: #b4cbc1; display: block; }
+    .shot-zone {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      background: #f8fbf9;
+      overflow: hidden;
+    }
+    .shot-zone.is-dragover {
+      background: var(--accent-soft);
+      outline: 3px dashed var(--accent);
+      outline-offset: -8px;
+    }
+    .shot-zone img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+      background: #ffffff;
+    }
+    .shot-zone.has-image img { display: block; }
+    .shot-placeholder {
+      text-align: center;
+      padding: 20px;
+      color: var(--muted);
+    }
+    .shot-zone.has-image .shot-placeholder { display: none; }
+    .shot-placeholder .cam { font-size: 34px; margin-bottom: 8px; display: block; }
+    .shot-placeholder strong { display: block; font-size: 16px; color: var(--ink); margin-bottom: 6px; }
+    .shot-placeholder p { margin: 0 0 14px; font-size: 13.5px; line-height: 1.48; color: var(--muted); word-break: keep-all; }
+    .shot-pick-btn {
+      padding: 8px 16px;
+      border-radius: 9px;
+      border: 1.5px solid var(--accent);
+      background: #ffffff;
+      color: var(--accent);
+      font: 700 13.5px/1 var(--font);
+      cursor: pointer;
+    }
+    .shot-pick-btn:hover { background: var(--accent-soft); }
+    .shot-replace {
+      display: none;
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(17, 34, 29, 0.22);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink);
+      font: 700 12.5px/1 var(--font);
+      cursor: pointer;
+    }
+    .shot-zone.has-image .shot-replace { display: inline-block; }
+    .shot-status {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(17, 34, 29, 0.85);
+      color: #fef3c7;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+    }
+    .shot-status.is-visible { display: block; }
+    .shot-caption {
+      padding: 10px 15px;
+      background: var(--paper);
+      border-top: 1px solid var(--line);
+      font-size: 14px;
+      color: var(--ink-sec);
+      line-height: 1.42;
+      word-break: keep-all;
+    }
+    .shot-caption strong { color: var(--accent); }
+
+    /* SLIDE 2: Interactive System Architecture Flow (PPT Edition) */
+    .flow-ppt-layout {
+      display: grid;
+      grid-template-columns: 1.52fr 0.88fr;
+      gap: 22px;
+      height: 100%;
+      min-height: 0;
+      align-items: stretch;
+    }
+    .flow-board-ppt {
+      position: relative;
+      border-radius: 16px;
+      padding: 20px 22px;
+      background-color: #081c18;
+      background-image:
+        radial-gradient(circle at 18% 14%, rgba(16, 185, 129, 0.20), transparent 46%),
+        radial-gradient(circle at 84% 86%, rgba(45, 212, 191, 0.16), transparent 46%),
+        radial-gradient(rgba(148, 210, 189, 0.14) 1px, transparent 1px);
+      background-size: auto, auto, 20px 20px;
+      border: 1.5px solid #163d33;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+    .flow-wires-ppt {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .flow-track-ppt {
+      fill: none;
+      stroke: rgba(110, 231, 183, 0.25);
+      stroke-width: 1.8;
+      stroke-dasharray: 4 5;
+    }
+    .flow-live-ppt {
+      fill: none;
+      stroke: #5eead4;
+      stroke-width: 3.2;
+      filter: drop-shadow(0 0 6px rgba(94, 234, 212, 0.7));
+    }
+    .flow-packet-ppt, .flow-arrow-ppt { fill: #5eead4; }
+    .flow-nodes-grid {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-areas:
+        'maps . geocode'
+        'browser server parking'
+        'gmail worker account';
+      gap: 28px 34px;
+      align-items: center;
+    }
+    .fnode {
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: rgba(20, 48, 41, 0.92);
+      border: 1.5px solid rgba(110, 231, 183, 0.22);
+      color: #f0fdf8;
+      transition: border-color 0.22s, background-color 0.22s, box-shadow 0.22s, transform 0.22s;
+    }
+    .fnode[data-fnode="browser"] { grid-area: browser; }
+    .fnode[data-fnode="server"] { grid-area: server; }
+    .fnode[data-fnode="geocode"] { grid-area: geocode; }
+    .fnode[data-fnode="parking"] { grid-area: parking; }
+    .fnode[data-fnode="account"] { grid-area: account; }
+    .fnode[data-fnode="maps"] { grid-area: maps; }
+    .fnode[data-fnode="worker"] { grid-area: worker; }
+    .fnode[data-fnode="gmail"] { grid-area: gmail; }
+    .fnode.is-active {
+      border-color: #5eead4;
+      background: linear-gradient(145deg, rgba(16, 118, 92, 0.94), rgba(14, 78, 63, 0.96));
+      box-shadow: 0 0 0 2.5px rgba(94, 234, 212, 0.26), 0 10px 24px rgba(0, 0, 0, 0.45);
+      transform: translateY(-2px);
+    }
+    .fnode small { display: block; font-size: 11px; font-weight: 700; color: #5eead4; }
+    .fnode strong { display: block; margin-top: 2px; font-size: 15px; font-weight: 800; color: #ffffff; }
+    .fnode span { display: block; margin-top: 3px; font-size: 11.5px; color: #a7cbbd; line-height: 1.35; }
+
+    .flow-side-ppt {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--paper-soft);
+      border: 1.5px solid var(--line);
+    }
+    .flow-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+    }
+    .flow-tab {
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--line);
+      background: #ffffff;
+      color: var(--ink-sec);
+      font: 800 13.5px/1.2 var(--font);
+      cursor: pointer;
+      transition: border-color 0.16s, background-color 0.16s, color 0.16s;
+    }
+    .flow-tab:hover { border-color: var(--accent); color: var(--accent); }
+    .flow-tab[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .flow-readout-ppt {
+      flex: 1;
+      padding: 16px 18px;
+      border-radius: 13px;
+      background: #ffffff;
+      border: 1.5px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 9px;
+    }
+    .flow-step-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .flow-step-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .flow-route-ppt {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .flow-readout-ppt h3 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.25;
+      word-break: keep-all;
+    }
+    .flow-readout-ppt p.flow-desc-ppt {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.55;
+      color: var(--ink-sec);
+      word-break: keep-all;
+    }
+    .flow-actions-ppt {
+      display: flex;
+      gap: 7px;
+    }
+    .flow-btn-ppt {
+      flex: 1;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1.5px solid var(--line);
+      background: #ffffff;
+      color: var(--ink);
+      font: 800 13px/1 var(--font);
+      cursor: pointer;
+    }
+    .flow-btn-ppt.is-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      flex: 1.3;
+    }
+    .flow-btn-ppt:disabled { opacity: 0.4; cursor: default; }
+
+    /* SLIDE 3 & 4: Clean 2x2 Plain-Korean Curriculum Grid */
+    .curr-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 20px;
+      height: 100%;
+    }
+    .curr-box {
+      padding: 20px 24px;
+      border-radius: 15px;
+      background: var(--paper-soft);
+      border: 1.5px solid var(--line);
+      border-left: 7px solid var(--accent);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 9px;
+    }
+    .curr-top { display: flex; align-items: center; gap: 10px; }
+    .curr-num {
+      padding: 4px 12px;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .curr-topic { font-size: 15px; font-weight: 800; color: var(--ink); }
+    .curr-where {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      align-self: flex-start;
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 14.5px;
+      font-weight: 800;
+    }
+    .curr-desc {
+      margin: 0;
+      font-size: 15.5px;
+      line-height: 1.52;
+      color: var(--ink-sec);
+      word-break: keep-all;
+    }
+
+    /* SLIDE 4 */
+    .s4-intro {
+      margin: 0 0 16px;
+      padding: 11px 16px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      color: var(--ink);
+      font-size: 16px;
+      font-weight: 700;
+      word-break: keep-all;
+    }
+    .s4-intro span { color: var(--accent); }
+    .s4-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 24px;
+    }
+    .s4-grid .shot-card { max-height: 445px; }
+
+    /* SLIDE 5 */
+    .s5-wrap {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 36px;
+      height: 100%;
+    }
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 26px;
+    }
+    .metric-box {
+      padding: 42px 24px;
+      border-radius: 16px;
+      background: var(--paper-soft);
+      border: 1.5px solid var(--line);
+      text-align: center;
+    }
+    .metric-val {
+      font-size: 56px;
+      font-weight: 900;
+      color: var(--accent);
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+    }
+    .metric-lbl { margin-top: 14px; font-size: 21px; font-weight: 800; color: var(--ink); }
+    .metric-sub { margin-top: 8px; font-size: 15px; color: var(--muted); word-break: keep-all; }
+
+    .s5-closing {
+      padding: 22px 28px;
+      border-radius: 14px;
+      background: #0c2e25;
+      color: #f0fdf8;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    .s5-closing strong { font-size: 21px; font-weight: 800; }
+    .s5-closing span { font-size: 16px; color: #9de8cc; font-weight: 600; }
+
+    /* Presenter Control Bar */
+    .controls {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.10);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(10px);
+      color: #e6f2ed;
+      z-index: 30;
+    }
+    .ctrl-btn {
+      border: 0;
+      background: rgba(255, 255, 255, 0.09);
+      color: #f0faf6;
+      padding: 7px 12px;
+      border-radius: 999px;
+      font: 700 12.5px/1 var(--font);
+      cursor: pointer;
+    }
+    .ctrl-btn:hover:not(:disabled) { background: rgba(52, 211, 153, 0.28); }
+    .ctrl-btn:disabled { opacity: 0.35; cursor: default; }
+    .ctrl-count { font-size: 12.5px; font-weight: 700; min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; }
+    .ctrl-sep { width: 1px; height: 16px; background: rgba(255, 255, 255, 0.2); }
+    .ctrl-timer.is-warn { background: rgba(251, 191, 36, 0.28); color: #fde68a; }
+    .ctrl-timer.is-over { background: rgba(248, 113, 113, 0.3); color: #fecaca; }
+    .live-banner {
+      position: fixed;
+      top: 12px;
+      left: 16px;
+      z-index: 35;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: rgba(185, 28, 28, 0.92);
+      color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 800;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    .live-banner.is-visible { display: inline-flex; }
+
+    /* Presenter Script Box */
+    .script-box {
+      position: fixed;
+      right: 22px;
+      bottom: 62px;
+      width: min(460px, calc(100vw - 44px));
+      max-height: 42vh;
+      overflow-y: auto;
+      padding: 16px 18px;
+      border-radius: 12px;
+      background: #10201b;
+      border: 1px solid rgba(110, 231, 183, 0.32);
+      color: #e9f7f1;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5);
+      display: none;
+      z-index: 40;
+    }
+    .script-box.is-open { display: block; }
+    .script-box h4 {
+      margin: 0 0 8px;
+      font-size: 13px;
+      color: #34d399;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .script-box p { margin: 0; font-size: 13.5px; line-height: 1.65; white-space: pre-line; color: #d6ebe2; }
+
+    /* Print / Save as 5-page 16:9 PDF */
+    @page { size: 1280px 720px; margin: 0; }
+    @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+      html, body { background: #ffffff; overflow: visible; height: auto; }
+      .controls, .script-box, .shot-replace, .shot-pick-btn, .shot-status, .flow-actions-ppt { display: none !important; }
+      .viewport, .scale-box { display: block; padding: 0; width: auto !important; height: auto !important; }
+      .deck-frame { position: relative; width: 1280px; height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
+      .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; break-after: page; }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="live-banner" id="live-banner" role="status">● 실시간 발표 연동 중</div>
+  <div class="viewport" id="viewport">
+    <div class="scale-box" id="scale-box">
+      <div class="deck-frame" id="deck">
+
+        <!-- SLIDE 1 -->
+        <section class="slide is-active" data-slide="0">
+          <div class="slide-body">
+            <div class="s1-grid">
+              <div>
+                <span class="s1-badge">Polytech AI Studio · 3분 데모데이 발표</span>
+                <h1 class="s1-title">무료주차장 찾기</h1>
+                <p class="s1-sub">공공데이터에 <strong>무료로 등록된 주차장</strong>을 반경 안에서 찾고,<br>찜해 둔 곳이 <strong>유료로 바뀌면 알림으로 확인하는</strong> 웹 서비스</p>
+                <ul class="s1-list">
+                  <li>
+                    <span class="s1-icon">📍</span>
+                    <div>
+                      <strong>지역 검색 &amp; 지도 길찾기</strong>
+                      <span>추천 지역이나 주소를 넣으면 반경 3km·5km 무료주차장을 거리순으로 보여 주고 길찾기까지 연결합니다.</span>
+                    </div>
+                  </li>
+                  <li>
+                    <span class="s1-icon">🔔</span>
+                    <div>
+                      <strong>즐겨찾기 &amp; 유료 전환 알림</strong>
+                      <span>찜해 둔 주차장이 공공데이터에서 유료로 바뀌면 화면 배지와 예약 이메일로 알려 줍니다.</span>
+                    </div>
+                  </li>
+                  <li>
+                    <span class="s1-icon">✦</span>
+                    <div>
+                      <strong>채팅 AI 도우미 &amp; 관리자 대시보드</strong>
+                      <span>채팅창에 입력해 검색·찜·지도 이동이 가능하고, 관리자 화면에서 AI 운영 보고서와 보안 기록을 확인합니다.</span>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+
+              <div class="shot-card">
+                <div class="shot-bar">
+                  <span class="shot-dots"><i></i><i></i><i></i></span>
+                  <span>캡처 ① · 첫 화면 &amp; 서울역 검색 결과</span>
+                </div>
+                <div class="shot-zone" data-slot="shot1" data-default="img/01_home_search.png">
+                  <img alt="무료주차장 찾기 검색 결과 및 지도 화면">
+                  <div class="shot-placeholder">
+                    <span class="cam">🖼️</span>
+                    <strong>사이트 검색 화면 캡처</strong>
+                    <p>추천: ‘서울역’ 클릭 후 목록과 지도가 보이는 화면<br>(파일을 끌어다 놓거나 아래 버튼을 누르세요)</p>
+                    <button type="button" class="shot-pick-btn">사진 넣기</button>
+                  </div>
+                  <span class="shot-status" role="status"></span>
+                  <button type="button" class="shot-replace">사진 바꾸기</button>
+                </div>
+                <div class="shot-caption"><strong>포인트:</strong> 추천 지역(서울역) 1번 클릭으로 목록·지도·카카오 길찾기 확인</div>
+              </div>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>무료주차장 찾기</strong> · 공공데이터포털 기반 생활 정보 웹 앱</span>
+            <span>1 / 6</span>
+          </footer>
+        </section>
+
+        <!-- SLIDE 2: HOW IT WORKS (INTERACTIVE ARCHITECTURE FLOW) -->
+        <section class="slide" data-slide="1">
+          <header class="slide-head">
+            <div>
+              <div class="kicker">서비스 작동 방식</div>
+              <h2 class="slide-title">내 앱은 <em>어떻게 작동하나요?</em></h2>
+            </div>
+            <span class="time-tag">0:30 ~ 1:05</span>
+          </header>
+          <div class="slide-body">
+            <div class="flow-ppt-layout">
+              <div class="flow-board-ppt" id="ppt-flow-board">
+                <svg class="flow-wires-ppt" id="ppt-flow-svg" aria-hidden="true">
+                  <defs>
+                    <marker id="ppt-flow-arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto">
+                      <path class="flow-arrow-ppt" d="M 0 0 L 10 5 L 0 10 Z"></path>
+                    </marker>
+                  </defs>
+                  <g id="ppt-flow-tracks"></g>
+                  <path id="ppt-flow-live" class="flow-live-ppt" marker-end="url(#ppt-flow-arrow)"></path>
+                  <circle id="ppt-flow-packet" class="flow-packet-ppt" r="0"></circle>
+                </svg>
+                <ul class="flow-nodes-grid" aria-label="앱 구성 요소">
+                  <li class="fnode" data-fnode="maps"><small>지도 바탕</small><strong>지도 서비스</strong><span>카카오맵 · OSM</span></li>
+                  <li class="fnode" data-fnode="geocode"><small>위치 변환</small><strong>위치 API</strong><span>주소 → 좌표</span></li>
+                  <li class="fnode" data-fnode="browser"><small>사용자 화면</small><strong>브라우저</strong><span>검색창 · 목록 · 지도</span></li>
+                  <li class="fnode" data-fnode="server"><small>중심 서버</small><strong>Flask 서버</strong><span>요청 확인 · 결과 정리</span></li>
+                  <li class="fnode" data-fnode="parking"><small>공공자료</small><strong>공공데이터포털</strong><span>무료 주차장 · 요금</span></li>
+                  <li class="fnode" data-fnode="gmail"><small>메일 발송</small><strong>Gmail</strong><span>유료 전환 알림 발송</span></li>
+                  <li class="fnode" data-fnode="worker"><small>매일 9시 점검</small><strong>예약 작업</strong><span>찜 목록 요금 비교</span></li>
+                  <li class="fnode" data-fnode="account"><small>계정 · 저장</small><strong>Supabase</strong><span>로그인 · 즐겨찾기</span></li>
+                </ul>
+              </div>
+
+              <div class="flow-side-ppt">
+                <div class="flow-tabs" role="group" aria-label="작동 방식 선택">
+                  <button type="button" class="flow-tab" data-fsc="search" aria-pressed="true">1. 주차장 검색</button>
+                  <button type="button" class="flow-tab" data-fsc="map" aria-pressed="false">2. 지도 표시</button>
+                  <button type="button" class="flow-tab" data-fsc="account" aria-pressed="false">3. 로그인 · 찜</button>
+                  <button type="button" class="flow-tab" data-fsc="email" aria-pressed="false">4. 이메일 알림</button>
+                </div>
+
+                <div class="flow-readout-ppt" aria-live="polite">
+                  <div class="flow-step-meta">
+                    <span class="flow-step-badge" id="ppt-flow-count">1 / 6단계</span>
+                    <p class="flow-route-ppt" id="ppt-flow-route">브라우저 → Flask 서버</p>
+                  </div>
+                  <h3 id="ppt-flow-title">검색 조건 보내기</h3>
+                  <p class="flow-desc-ppt" id="ppt-flow-desc">지역과 반경을 고르면 브라우저가 조건을 Flask 서버로 보냅니다.</p>
+                </div>
+
+                <div class="flow-actions-ppt">
+                  <button type="button" class="flow-btn-ppt is-primary" id="ppt-flow-play">▶ 재생</button>
+                  <button type="button" class="flow-btn-ppt" id="ppt-flow-prev">이전</button>
+                  <button type="button" class="flow-btn-ppt" id="ppt-flow-next">다음</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>앱 구동 방식</strong> · 기능을 누르거나 ‘재생’을 누르면 실제 요청 흐름이 표시됩니다</span>
+            <span>2 / 6</span>
+          </footer>
+        </section>
+
+        <!-- SLIDE 3 -->
+        <section class="slide" data-slide="2">
+          <header class="slide-head">
+            <div>
+              <div class="kicker">수업에서 배운 기능 적용 ①</div>
+              <h2 class="slide-title">수업 <em>2장 ~ 5장</em>이 내 앱에 들어간 곳</h2>
+            </div>
+            <span class="time-tag">1:05 ~ 1:40</span>
+          </header>
+          <div class="slide-body">
+            <div class="curr-grid">
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">2장</span>
+                  <span class="curr-topic">API · 지시 · 기억</span>
+                </div>
+                <div class="curr-where">적용 위치 · 오른쪽 아래 ‘AI 주차장 도우미’ 채팅창</div>
+                <p class="curr-desc">AI에게 역할과 답하는 규칙을 미리 정해 두고, 최근 대화 6개를 서버에 기억해 화면을 옮겨 다녀도 이어서 대화합니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">3장</span>
+                  <span class="curr-topic">근거 기반 검색</span>
+                </div>
+                <div class="curr-where">적용 위치 · 반경 3km/5km 무료주차장 검색 화면</div>
+                <p class="curr-desc">AI가 지어내지 않고 공공데이터포털에서 무료로 등록된 주차장을 거리순으로 찾아 출처와 기준일(자료에 있을 때)을 보여 줍니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">4장</span>
+                  <span class="curr-topic">로그인 · 권한 · 기록</span>
+                </div>
+                <div class="curr-where">적용 위치 · 로그인/회원가입 · 내 즐겨찾기 · 관리자(/admin)</div>
+                <p class="curr-desc">비로그인은 최대 5곳, 회원은 전체 결과와 내 찜 목록만 보고, 실제 운영 화면은 관리자만 접속하며 권한이 없으면 외부 조회를 막습니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">5장</span>
+                  <span class="curr-topic">채팅으로 기능 실행</span>
+                </div>
+                <div class="curr-where">적용 위치 · 채팅창 &amp; 즐겨찾기 한 줄 요청</div>
+                <p class="curr-desc">로그인 후 “서울역 무료 주차장 찾아줘” → “1번 즐겨찾기 추가”를 입력하면 별 버튼과 같은 기능으로 저장합니다.</p>
+              </article>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>수업 2~5장 적용 정리</strong> · 규칙 대화 · 실제 데이터 · 권한 보호 · 채팅 조작</span>
+            <span>3 / 6</span>
+          </footer>
+        </section>
+
+        <!-- SLIDE 4 -->
+        <section class="slide" data-slide="3">
+          <header class="slide-head">
+            <div>
+              <div class="kicker">수업에서 배운 기능 적용 ②</div>
+              <h2 class="slide-title">수업 <em>6장 ~ 9장</em>이 내 앱에 들어간 곳</h2>
+            </div>
+            <span class="time-tag">1:40 ~ 2:15</span>
+          </header>
+          <div class="slide-body">
+            <div class="curr-grid">
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">6장</span>
+                  <span class="curr-topic">자동 보고서 · 숫자 검증</span>
+                </div>
+                <div class="curr-where">적용 위치 · 관리자 대시보드 ‘AI 운영 보고서’</div>
+                <p class="curr-desc">관리자 화면에서 AI가 요약 보고서를 만들면, 프로그램이 최근 활동 건수와 정해진 형식의 검색 수치를 다시 대조해 틀리면 걸러 냅니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">7장</span>
+                  <span class="curr-topic">작업 규칙서 · 전용 조회 도구</span>
+                </div>
+                <div class="curr-where">적용 위치 · 프로젝트 규칙서(SKILL.md) &amp; 무료주차장 MCP 도구</div>
+                <p class="curr-desc">AI 작업 수칙을 문서로 고정하고, 개인정보·비밀키 없이 공개 주차장 자료 사본만 읽는 전용 도구를 만들어 앱 밖에서 호출까지 검증했습니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">8장</span>
+                  <span class="curr-topic">예약 자동화 · 중복 방지</span>
+                </div>
+                <div class="curr-where">적용 위치 · 즐겨찾기 ‘유료 전환 이메일 알림’ &amp; 예약 작업</div>
+                <p class="curr-desc">예약을 설정한 기기가 켜져 있을 때 매일 오전 9시, 알림을 켠 인증 회원의 찜 목록을 점검해 유료로 바뀐 곳만 중복 없이 메일로 보냅니다.</p>
+              </article>
+
+              <article class="curr-box">
+                <div class="curr-top">
+                  <span class="curr-num">9장</span>
+                  <span class="curr-topic">AI 교차 점검 · 발표 안전망</span>
+                </div>
+                <div class="curr-where">적용 위치 · 1클릭 검색 · A2A 검수 기록 · 자동 검사</div>
+                <p class="curr-desc">서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 87개로 고정했으며, 첫 방문자용 1클릭 검색과 안내를 다듬었습니다.</p>
+              </article>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>수업 6~9장 적용 정리</strong> · 보고서 검증 · 조회 도구 · 예약 메일 · AI 교차 점검</span>
+            <span>4 / 6</span>
+          </footer>
+        </section>
+
+        <!-- SLIDE 5 -->
+        <section class="slide" data-slide="4">
+          <header class="slide-head">
+            <div>
+              <div class="kicker">주요 화면 미리보기</div>
+              <h2 class="slide-title">즐겨찾기 · AI 도우미와 <em>관리자 운영 대시보드</em></h2>
+            </div>
+            <span class="time-tag">2:15 ~ 2:45</span>
+          </header>
+          <div class="slide-body">
+            <p class="s4-intro"><span>핵심 구성:</span> 일반 사용자는 <span>즐겨찾기·알림·채팅 AI 도우미</span>를 쓰고, 관리자는 <span>운영 보고서·보안 분석·권한 관리</span> 화면을 별도 권한으로 관리합니다.</p>
+            <div class="s4-grid">
+              <div class="shot-card">
+                <div class="shot-bar">
+                  <span class="shot-dots"><i></i><i></i><i></i></span>
+                  <span>캡처 ② · 전체 검색 결과(7곳) &amp; AI 주차장 도우미</span>
+                </div>
+                <div class="shot-zone" data-slot="shot2" data-default="img/02_demo_mode_features.png">
+                  <img alt="즐겨찾기, 유료 전환 알림, AI 도우미 화면">
+                  <div class="shot-placeholder">
+                    <span class="cam">🖼️</span>
+                    <strong>즐겨찾기 · AI 도우미 화면 캡처</strong>
+                    <p>추천: 즐겨찾기 목록 · 이메일 알림 스위치 · 채팅창 화면<br>(파일을 끌어다 놓거나 아래 버튼을 누르세요)</p>
+                    <button type="button" class="shot-pick-btn">사진 넣기</button>
+                  </div>
+                  <span class="shot-status" role="status"></span>
+                  <button type="button" class="shot-replace">사진 바꾸기</button>
+                </div>
+                <div class="shot-caption"><strong>채팅 AI 도우미:</strong> 자연어 질문으로 서울역 무료주차장 3곳 추천 · 전체 결과(7곳) 및 지도 연동</div>
+              </div>
+
+              <div class="shot-card">
+                <div class="shot-bar">
+                  <span class="shot-dots"><i></i><i></i><i></i></span>
+                  <span>캡처 ③ · 관리자 운영 대시보드</span>
+                </div>
+                <div class="shot-zone" data-slot="shot3" data-default="img/03_demo_admin.png">
+                  <img alt="관리자 운영 대시보드 화면">
+                  <div class="shot-placeholder">
+                    <span class="cam">🖼️</span>
+                    <strong>관리자 대시보드 화면 캡처</strong>
+                    <p>추천: AI 운영 보고서 · 보안 분석 · 권한 관리 화면<br>(파일을 끌어다 놓거나 아래 버튼을 누르세요)</p>
+                    <button type="button" class="shot-pick-btn">사진 넣기</button>
+                  </div>
+                  <span class="shot-status" role="status"></span>
+                  <button type="button" class="shot-replace">사진 바꾸기</button>
+                </div>
+                <div class="shot-caption"><strong>관리자 전용:</strong> AI 운영 보고서 · 원본 숫자 대조 · 자동 보안 분석 · 관리자 권한 관리</div>
+              </div>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>권한별 화면 분리</strong> · 로그인 회원 기능과 관리자 운영 화면을 분리해 안전하게 보호</span>
+            <span>5 / 6</span>
+          </footer>
+        </section>
+
+        <!-- SLIDE 6 -->
+        <section class="slide" data-slide="5">
+          <header class="slide-head">
+            <div>
+              <div class="kicker">최종 점검 요약</div>
+              <h2 class="slide-title">확인된 <em>점검 결과</em></h2>
+            </div>
+            <span class="time-tag">2:45 ~ 3:00</span>
+          </header>
+          <div class="slide-body">
+            <div class="s5-wrap">
+              <div class="metric-row">
+                <div class="metric-box">
+                  <div class="metric-val">87개</div>
+                  <div class="metric-lbl">자동 기능 테스트 통과</div>
+                  <div class="metric-sub">검색 · 권한 차단 · 중복 저장 · 알림이<br>안 망가졌는지 컴퓨터가 자동 확인</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-val">6차례</div>
+                  <div class="metric-lbl">AI 2명 교차 점검</div>
+                  <div class="metric-sub">한 AI가 빈틈을 찾아 공격하고<br>다른 AI가 고치며 숨은 오류 해결</div>
+                </div>
+                <div class="metric-box">
+                  <div class="metric-val">0건</div>
+                  <div class="metric-lbl">API 키 · 비밀번호 유출</div>
+                  <div class="metric-sub">GitHub에 올라가는 전체 파일에서<br>민감한 비밀값 노출 0건 확인</div>
+                </div>
+              </div>
+
+              <div class="s5-closing">
+                <strong>공공데이터로 무료주차장을 찾고 유료 전환까지 지켜 주는 웹 서비스</strong>
+                <span>경청해 주셔서 감사합니다 · Q&amp;A</span>
+              </div>
+            </div>
+          </div>
+          <footer class="slide-foot">
+            <span><strong>무료주차장 찾기</strong> · Polytech AI Studio 최종 발표 (배포 후 시크릿 창·모바일 375px 육안 확인 예정)</span>
+            <span>6 / 6</span>
+          </footer>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="shot-picker" accept="image/*" hidden>
+
+  <aside class="script-box" id="script-box" aria-label="발표 대본">
+    <h4><span id="script-title">1장 발표 대본</span><button type="button" class="ctrl-btn" id="script-close" style="padding:3px 9px;">닫기</button></h4>
+    <p id="script-body"></p>
+  </aside>
+
+  <nav class="controls" aria-label="발표 조작">
+    <button type="button" class="ctrl-btn" id="prev-btn">◀ 이전</button>
+    <span class="ctrl-count" id="counter">1 / 6</span>
+    <button type="button" class="ctrl-btn" id="next-btn">다음 ▶</button>
+    <span class="ctrl-sep"></span>
+    <button type="button" class="ctrl-btn ctrl-timer" id="timer-btn" title="클릭: 시작/정지 · 더블클릭: 초기화">⏱ 03:00</button>
+    <button type="button" class="ctrl-btn" id="script-btn" title="단축키 N">대본 (N)</button>
+    <button type="button" class="ctrl-btn" id="pdf-btn" title="PDF/인쇄 저장">PDF 저장</button>
+    <button type="button" class="ctrl-btn" id="fs-btn" title="단축키 F">전체화면</button>
+    <a class="ctrl-btn" id="home-link" href="/?stay=1" style="text-decoration:none;display:none;">홈으로</a>
+  </nav>
+
+  <script>
+    (() => {
+      const viewport = document.getElementById('viewport');
+      const scaleBox = document.getElementById('scale-box');
+      const deck = document.getElementById('deck');
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counter = document.getElementById('counter');
+      const prevBtn = document.getElementById('prev-btn');
+      const nextBtn = document.getElementById('next-btn');
+      const timerBtn = document.getElementById('timer-btn');
+      const scriptBtn = document.getElementById('script-btn');
+      const scriptBox = document.getElementById('script-box');
+      const scriptClose = document.getElementById('script-close');
+      const scriptTitle = document.getElementById('script-title');
+      const scriptBody = document.getElementById('script-body');
+      const pdfBtn = document.getElementById('pdf-btn');
+      const fsBtn = document.getElementById('fs-btn');
+      const picker = document.getElementById('shot-picker');
+
+      // Exact proportional 1280x720 scaling so text never clips on any screen size
+      let currentScale = 1;
+      function fitSlide() {
+        const availW = Math.max(1, viewport.clientWidth - 36);
+        const availH = Math.max(1, viewport.clientHeight - 70);
+        currentScale = Math.min(availW / 1280, availH / 720);
+        deck.style.transform = `scale(${currentScale})`;
+        scaleBox.style.width = `${Math.round(1280 * currentScale)}px`;
+        scaleBox.style.height = `${Math.round(720 * currentScale)}px`;
+        if (typeof drawFlowWires === 'function') drawFlowWires();
+      }
+      window.addEventListener('resize', fitSlide);
+
+      const scripts = [
+        `[0:00~0:30 · 1장]\n안녕하세요. '무료주차장 찾기' 웹 서비스를 만든 발표자입니다.\n처음 가는 지역에서 무료 공공주차장만 찾기도 번거롭고, 찜해 둔 곳이 나중에 유료로 바뀌어도 알기 어렵다는 불편에서 출발했습니다.\n보시는 화면처럼 추천 지역을 눌러 반경 안의 무료주차장과 지도를 확인하고, 즐겨찾기 유료 전환 알림, 채팅 AI 도우미, 관리자 대시보드까지 한 곳에 담았습니다.`,
+        `[0:30~1:05 · 2장: 작동 방식]\n앱이 안에서 어떻게 움직이는지 그림으로 보여 드리겠습니다.\n사용자가 지역을 검색하면 Flask 서버가 먼저 위치 API로 좌표를 찾고, 공공데이터포털에서 무료로 등록된 주차장을 불러와 반경 안에서 거리순으로 정리해 브라우저와 지도에 그려 줍니다.\n로그인과 즐겨찾기는 Supabase에 저장되고, 알림을 켠 회원에게는 예약 작업이 매일 오전 9시 공공데이터를 확인해 유료로 바뀐 곳만 Gmail로 보냅니다.`,
+        `[1:05~1:40 · 3장: 2~5장 적용]\n수업 2장부터 5장 내용이 실제로 어디에 들어갔는지 정리했습니다.\n2장 API·지시·기억은 오른쪽 아래 AI 채팅창에 적용했고,\n3장 근거 기반 검색은 공공데이터포털에서 무료로 등록된 주차장을 직접 조회하도록 만들었습니다.\n4장 로그인·권한·기록은 비로그인 최대 5곳, 회원은 전체 결과와 내 찜 목록, 실제 운영 화면은 관리자만 접속하게 나눴고,\n5장 채팅 기능 실행은 로그인 후 '서울역 무료 주차장 찾아줘' 뒤 '1번 즐겨찾기 추가'를 입력하면 별 버튼과 같은 기능으로 저장됩니다.`,
+        `[1:40~2:15 · 4장: 6~9장 적용]\n이어서 6장부터 9장입니다.\n6장 자동 보고서는 최근 활동 건수를 다시 읽고, 보고서 문장 속 정해진 형식의 활동·검색 수치가 원본과 다르면 걸러 냅니다.\n7장은 작업 규칙 문서와 공개 주차장 자료 사본을 읽는 전용 조회 도구를 별도로 만들어 호출 기록까지 확인했습니다.\n8장 예약 자동화는 예약을 설정한 기기가 켜져 있을 때 매일 오전 9시에 알림을 켠 인증 회원에게 유료 전환 건만 중복 없이 메일로 보냅니다.\n9장 AI 교차 점검은 서로 다른 AI 2명이 반복 점검해 오류를 고치고 자동 검사 87개로 고정했습니다.`,
+        `[2:15~2:45 · 5장: 주요 화면 미리보기]\n주요 화면을 보여 드리겠습니다.\n왼쪽은 로그인 회원이 쓰는 즐겨찾기 목록과 유료 전환 이메일 알림 스위치, 그리고 오른쪽 아래 AI 도우미 채팅 화면입니다.\n오른쪽은 관리자만 접근할 수 있는 운영 대시보드로, AI 운영 보고서와 원본 숫자 대조, 자동 보안 분석, 관리자 권한 관리 기능을 한 화면에서 볼 수 있습니다.`,
+        `[2:45~3:00 · 6장: 점검 결과 마무리]\n발표 전 최종 점검 결과입니다.\n검색과 권한 차단, 중복 저장, 알림이 안 망가졌는지 확인하는 자동 기능 테스트 87개를 모두 통과했고,\n서로 다른 AI 2명이 6차례 번갈아 교차 점검하며 숨어 있던 서버 오류까지 고쳤으며,\nGitHub에 올라가는 전체 파일에서 API 키나 비밀번호가 유출된 게 0건임을 확인했습니다.\n이상으로 무료주차장 찾기 발표를 마치겠습니다. 경청해 주셔서 감사합니다!`
+      ];
+
+      // Interactive Flow Diagram on Slide 2 (mirrors website's service-guide)
+      const flowScenarios = {
+        search: [
+          ['browser', 'server', '검색 조건 보내기', '지역과 반경을 고르면 브라우저가 조건을 Flask 서버로 보냅니다.'],
+          ['server', 'geocode', '지역을 좌표로 바꾸기', 'Flask 서버가 위치 API(Nominatim·Photon)로 지역명을 위도·경도로 바꿉니다.'],
+          ['server', 'parking', '무료 주차장 자료 요청', '좌표를 확인한 뒤 공공데이터포털에서 무료로 등록된 주차장 정보를 가져옵니다.'],
+          ['parking', 'server', '주차장 정보 받기', '공공데이터포털이 주차장 이름, 주소, 요금, 좌표 정보를 돌려줍니다.'],
+          ['server', 'server', '반경 안 거리순 정렬', '선택한 반경(3km·5km) 안의 무료 주차장을 가까운 순으로 정리합니다. (비로그인 최대 5곳)'],
+          ['server', 'browser', '목록과 좌표 전달', 'Flask 서버가 결과를 보내면 브라우저가 카드 목록과 지도 핀을 표시합니다.'],
+        ],
+        map: [
+          ['server', 'browser', '주차장 좌표 받기', '검색이 끝나면 Flask 서버가 각 주차장의 위도·경도를 브라우저에 전달합니다.'],
+          ['browser', 'maps', '지도 바탕 불러오기', '브라우저가 지도 서비스(카카오맵 또는 OpenStreetMap)에서 지도 화면을 받아옵니다.'],
+          ['maps', 'browser', '지도 위에 핀 찍기', '받아온 지도 바탕 위에 Flask 서버가 준 주차장 위치들을 핀으로 표시합니다.'],
+          ['browser', 'browser', '클릭한 주차장으로 이동', '목록에서 주차장을 누르면 지도가 그 위치로 이동해 상세 정보를 보여 줍니다.'],
+        ],
+        account: [
+          ['browser', 'server', '로그인 요청 보내기', '입력한 이메일과 비밀번호를 브라우저가 Flask 서버로 보냅니다.'],
+          ['server', 'account', '계정 확인하기', 'Flask 서버가 Supabase에 계정 인증을 요청해 정상 회원인지 확인합니다.'],
+          ['account', 'server', '로그인 세션 보관', '인증이 끝나면 토큰은 서버 세션에만 안전하게 보관하고 브라우저엔 식별자만 전달합니다.'],
+          ['browser', 'server', '즐겨찾기 저장 요청', '별 버튼이나 채팅창으로 찜을 누르면 브라우저가 Flask 서버에 저장을 요청합니다.'],
+          ['server', 'account', '내 찜 목록에 저장', 'Flask 서버가 권한을 확인한 뒤 Supabase의 내 계정에만 중복 없이 저장합니다.'],
+        ],
+        email: [
+          ['browser', 'server', '이메일 알림 스위치 켜기', '로그인한 회원이 즐겨찾기 화면에서 이메일 알림 받기를 켭니다.'],
+          ['server', 'account', '알림 설정 저장', 'Supabase에 계정별 알림 수신 설정이 저장되며 언제든 다시 끌 수 있습니다.'],
+          ['account', 'worker', '매일 오전 9시 찜 목록 확인', '예약 작업이 켜진 기기에서 알림을 켠 회원의 즐겨찾기를 자동으로 읽습니다.'],
+          ['worker', 'parking', '유료 전환 여부 대조', '공공데이터포털의 현재 요금과 비교해 유료로 바뀐 주차장만 골라냅니다.'],
+          ['worker', 'gmail', '중복 없이 메일 한 통 발송', '새로 유료로 확인된 항목만 묶어 인증된 이메일로 한 번만 발송합니다.'],
+        ],
+      };
+      const flowNames = { browser: '브라우저', server: 'Flask 서버', geocode: '위치 API', parking: '공공데이터포털', account: 'Supabase', maps: '지도 서비스', worker: '예약 작업', gmail: 'Gmail' };
+      const flowEdges = [['browser', 'server'], ['server', 'geocode'], ['server', 'parking'], ['server', 'account'], ['browser', 'maps'], ['account', 'worker'], ['worker', 'parking'], ['worker', 'gmail']];
+      const fBoard = document.getElementById('ppt-flow-board');
+      const fSvg = document.getElementById('ppt-flow-svg');
+      const fTracks = document.getElementById('ppt-flow-tracks');
+      const fLive = document.getElementById('ppt-flow-live');
+      const fPacket = document.getElementById('ppt-flow-packet');
+      const fNodes = new Map([...document.querySelectorAll('[data-fnode]')].map((el) => [el.dataset.fnode, el]));
+      const fTabs = [...document.querySelectorAll('[data-fsc]')];
+      const fPlay = document.getElementById('ppt-flow-play');
+      const fPrev = document.getElementById('ppt-flow-prev');
+      const fNext = document.getElementById('ppt-flow-next');
+      const fCount = document.getElementById('ppt-flow-count');
+      const fRoute = document.getElementById('ppt-flow-route');
+      const fTitle = document.getElementById('ppt-flow-title');
+      const fDesc = document.getElementById('ppt-flow-desc');
+      let fSc = 'search';
+      let fStep = 0;
+      let fTimer = null;
+      let fAnim = 0;
+
+      flowEdges.forEach(() => {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('class', 'flow-track-ppt');
+        fTracks.append(p);
+      });
+
+      function fCurve(from, to, boardRect, scale) {
+        const a = fNodes.get(from).getBoundingClientRect();
+        const b = fNodes.get(to).getBoundingClientRect();
+        const s = scale || 1;
+        const ax1 = (a.left - boardRect.left) / s, ax2 = (a.right - boardRect.left) / s;
+        const ay1 = (a.top - boardRect.top) / s, ay2 = (a.bottom - boardRect.top) / s;
+        const bx1 = (b.left - boardRect.left) / s, bx2 = (b.right - boardRect.left) / s;
+        const by1 = (b.top - boardRect.top) / s, by2 = (b.bottom - boardRect.top) / s;
+        const dx = (bx1 + bx2 - ax1 - ax2) / 2;
+        const dy = (by1 + by2 - ay1 - ay2) / 2;
+        if (Math.abs(dx) >= Math.abs(dy)) {
+          const x1 = dx >= 0 ? ax2 : ax1, x2 = dx >= 0 ? bx1 : bx2;
+          const y1 = (ay1 + ay2) / 2, y2 = (by1 + by2) / 2;
+          const mid = (x1 + x2) / 2;
+          return `M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}`;
+        }
+        const x1 = (ax1 + ax2) / 2, x2 = (bx1 + bx2) / 2;
+        const y1 = dy >= 0 ? ay2 : ay1, y2 = dy >= 0 ? by1 : by2;
+        const mid = (y1 + y2) / 2;
+        return `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
+      }
+
+      function drawFlowWires() {
+        cancelAnimationFrame(fAnim);
+        const w = fBoard.clientWidth, h = fBoard.clientHeight;
+        if (!w || !h) return;
+        fSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        const rect = fBoard.getBoundingClientRect();
+        const scale = rect.width / w;
+        flowEdges.forEach(([u, v], i) => fTracks.children[i].setAttribute('d', fCurve(u, v, rect, scale)));
+        const [from, to] = flowScenarios[fSc][fStep];
+        fLive.setAttribute('d', from === to ? '' : fCurve(from, to, rect, scale));
+        fPacket.setAttribute('r', '0');
+        if (from === to) return;
+        const len = fLive.getTotalLength();
+        if (!len) return;
+        const t0 = performance.now();
+        const tick = (now) => {
+          const t = Math.min(1, (now - t0) / 900);
+          const pt = fLive.getPointAtLength(len * t);
+          fPacket.setAttribute('cx', pt.x);
+          fPacket.setAttribute('cy', pt.y);
+          fPacket.setAttribute('r', t < 1 ? '6' : '0');
+          if (t < 1) fAnim = requestAnimationFrame(tick);
+        };
+        fAnim = requestAnimationFrame(tick);
+      }
+
+      function stopFlowPlay() {
+        clearInterval(fTimer);
+        fTimer = null;
+        fPlay.textContent = '▶ 재생';
+      }
+
+      function renderFlow() {
+        const steps = flowScenarios[fSc];
+        const [from, to, title, desc] = steps[fStep];
+        fTabs.forEach((btn) => btn.setAttribute('aria-pressed', String(btn.dataset.fsc === fSc)));
+        fNodes.forEach((el, key) => el.classList.toggle('is-active', key === from || key === to));
+        fCount.textContent = `${fStep + 1} / ${steps.length}단계`;
+        fRoute.textContent = from === to ? `${flowNames[from]} 내부 처리` : `${flowNames[from]} → ${flowNames[to]}`;
+        fTitle.textContent = title;
+        fDesc.textContent = desc;
+        fPrev.disabled = fStep === 0;
+        fNext.disabled = fStep === steps.length - 1;
+        requestAnimationFrame(drawFlowWires);
+      }
+
+      fTabs.forEach((btn) => btn.addEventListener('click', () => { stopFlowPlay(); fSc = btn.dataset.fsc; fStep = 0; renderFlow(); }));
+      fPrev.addEventListener('click', () => { stopFlowPlay(); if (fStep > 0) { fStep -= 1; renderFlow(); } });
+      fNext.addEventListener('click', () => { stopFlowPlay(); if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); } });
+      fPlay.addEventListener('click', () => {
+        if (fTimer) { stopFlowPlay(); return; }
+        if (fStep >= flowScenarios[fSc].length - 1) { fStep = 0; renderFlow(); }
+        fPlay.textContent = '⏸ 멈춤';
+        fTimer = setInterval(() => {
+          if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); }
+          else stopFlowPlay();
+        }, 1700);
+      });
+
+      let index = 0;
+      function go(next) {
+        index = Math.max(0, Math.min(slides.length - 1, next));
+        if (index !== 1) stopFlowPlay();
+        slides.forEach((s, i) => s.classList.toggle('is-active', i === index));
+        counter.textContent = `${index + 1} / ${slides.length}`;
+        prevBtn.disabled = index === 0;
+        nextBtn.disabled = index === slides.length - 1;
+        scriptTitle.textContent = `${index + 1}장 발표 대본`;
+        scriptBody.textContent = scripts[index];
+        if (index === 1) renderFlow();
+      }
+      fitSlide();
+      prevBtn.addEventListener('click', () => go(index - 1));
+      nextBtn.addEventListener('click', () => go(index + 1));
+
+      // Safe screenshot loader: verify image decodes BEFORE overwriting/persisting, compress on quota overflow
+      let activeZone = null;
+      function setStatus(zone, text) {
+        const el = zone.querySelector('.shot-status');
+        el.textContent = text;
+        el.classList.toggle('is-visible', Boolean(text));
+      }
+      function saveToStorage(slot, dataUrl, loadedImg, zone) {
+        try {
+          localStorage.setItem('ppt-' + slot, dataUrl);
+          setStatus(zone, '');
+          return;
+        } catch (_) {}
+        try {
+          const maxW = 1400;
+          const ratio = Math.min(1, maxW / (loadedImg.naturalWidth || maxW));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round((loadedImg.naturalWidth || maxW) * ratio));
+          canvas.height = Math.max(1, Math.round((loadedImg.naturalHeight || 788) * ratio));
+          canvas.getContext('2d').drawImage(loadedImg, 0, 0, canvas.width, canvas.height);
+          localStorage.setItem('ppt-' + slot, canvas.toDataURL('image/jpeg', 0.84));
+          setStatus(zone, '');
+        } catch (_) {
+          setStatus(zone, '이번 화면에만 표시됨 (저장 공간 초과)');
+        }
+      }
+      function applyImage(zone, src, persist) {
+        const probe = new Image();
+        probe.onload = () => {
+          const img = zone.querySelector('img');
+          img.src = src;
+          zone.classList.add('has-image');
+          if (persist) saveToStorage(zone.dataset.slot, src, probe, zone);
+          else setStatus(zone, '');
+        };
+        probe.onerror = () => {
+          if (persist) {
+            setStatus(zone, '이미지 파일을 읽을 수 없어요');
+          } else if (zone.dataset.default && src !== zone.dataset.default) {
+            try { localStorage.removeItem('ppt-' + zone.dataset.slot); } catch (_) {}
+            applyImage(zone, zone.dataset.default, false);
+          }
+        };
+        probe.src = src;
+      }
+      function loadFile(zone, file) {
+        if (!file || !file.type.startsWith('image/')) {
+          setStatus(zone, '이미지 파일(PNG·JPG 등)만 넣을 수 있어요');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => applyImage(zone, reader.result, true);
+        reader.onerror = () => setStatus(zone, '파일을 읽는 중 오류가 발생했어요');
+        reader.readAsDataURL(file);
+      }
+
+      const isHostedPitch = window.location.protocol.startsWith('http') && window.location.pathname.startsWith('/pitch');
+      const homeLink = document.getElementById('home-link');
+      const liveBanner = document.getElementById('live-banner');
+      if (isHostedPitch && homeLink) homeLink.style.display = 'inline-block';
+      document.querySelectorAll('.shot-zone').forEach((zone) => {
+        let defaultSrc = zone.dataset.default || '';
+        if (isHostedPitch && defaultSrc.startsWith('img/')) {
+          defaultSrc = '/pitch/' + defaultSrc;
+          zone.dataset.default = defaultSrc;
+        }
+        let saved = null;
+        try { saved = localStorage.getItem('ppt-' + zone.dataset.slot); } catch (_) {}
+        if (saved) applyImage(zone, saved, false);
+        else if (defaultSrc) applyImage(zone, defaultSrc, false);
+
+        const openPicker = () => {
+          activeZone = zone;
+          picker.value = '';
+          picker.click();
+        };
+        zone.querySelector('.shot-pick-btn').addEventListener('click', openPicker);
+        zone.querySelector('.shot-replace').addEventListener('click', openPicker);
+        zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('is-dragover'); });
+        zone.addEventListener('dragleave', () => zone.classList.remove('is-dragover'));
+        zone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          zone.classList.remove('is-dragover');
+          const file = e.dataTransfer?.files?.[0];
+          if (file) loadFile(zone, file);
+        });
+      });
+      picker.addEventListener('change', () => {
+        if (activeZone && picker.files?.[0]) loadFile(activeZone, picker.files[0]);
+      });
+
+      const toggleScript = () => scriptBox.classList.toggle('is-open');
+      scriptBtn.addEventListener('click', toggleScript);
+      scriptClose.addEventListener('click', () => scriptBox.classList.remove('is-open'));
+      pdfBtn.addEventListener('click', () => window.print());
+      fsBtn.addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+        else document.exitFullscreen?.().catch(() => {});
+      });
+
+      let remaining = 180;
+      let timerId = null;
+      function renderTimer() {
+        const sign = remaining < 0 ? '-' : '';
+        const abs = Math.abs(remaining);
+        const m = String(Math.floor(abs / 60)).padStart(2, '0');
+        const s = String(abs % 60).padStart(2, '0');
+        timerBtn.textContent = `⏱ ${sign}${m}:${s}`;
+        timerBtn.classList.toggle('is-warn', remaining <= 30 && remaining > 0);
+        timerBtn.classList.toggle('is-over', remaining <= 0);
+      }
+      timerBtn.addEventListener('click', () => {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        else { timerId = setInterval(() => { remaining -= 1; renderTimer(); }, 1000); }
+        renderTimer();
+      });
+      timerBtn.addEventListener('dblclick', () => {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        remaining = 180;
+        renderTimer();
+      });
+
+      // Global shortcuts: respect Ctrl/Cmd/Alt, text inputs, and Space on focused buttons
+      window.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const isActionControl = tag === 'BUTTON' || tag === 'A';
+        if (e.key === ' ' && isActionControl) return;
+        if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(index + 1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
+        else if (e.key.toLowerCase() === 'n') toggleScript();
+        else if (e.key.toLowerCase() === 'f') fsBtn.click();
+        else if (e.key >= '1' && e.key <= '6') go(Number(e.key) - 1);
+      });
+
+      if (isHostedPitch) {
+        const fromLiveRedirect = new URLSearchParams(window.location.search).get('live') === '1';
+        let wasBroadcastActive = false;
+        let lastSyncedSlide = -1;
+        const syncPresentation = async () => {
+          if (document.hidden) return;
+          try {
+            const res = await fetch('/presentation/status', { cache: 'no-store' });
+            if (!res.ok) return;
+            const st = await res.json();
+            if (liveBanner) liveBanner.classList.toggle('is-visible', Boolean(st.active));
+            if (st.active) {
+              wasBroadcastActive = true;
+              if (Number.isInteger(st.slide) && st.slide !== lastSyncedSlide) {
+                lastSyncedSlide = st.slide;
+                go(st.slide);
+              }
+            } else if (wasBroadcastActive) {
+              wasBroadcastActive = false;
+              lastSyncedSlide = -1;
+              if (fromLiveRedirect) window.location.assign('/');
+            }
+          } catch (_) {}
+        };
+        syncPresentation();
+        setInterval(syncPresentation, 1800);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresentation(); });
+      }
+      window.addEventListener('beforeprint', () => {
+        stopFlowPlay();
+        renderFlow();
+      });
+      go(0);
+      renderTimer();
+    })();
+  </script>
+</body>
+</html>

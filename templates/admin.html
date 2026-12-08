@@ -251,6 +251,88 @@
     :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; border-radius: 6px; }
     .report-columns { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
     .report-columns h3 { margin: 0 0 6px; font-size: 15px; font-weight: 800; }
+    .pitch-remote {
+      padding: 20px 24px;
+      margin-bottom: 22px;
+      border-radius: 20px;
+      background: var(--card);
+      border: 1.5px solid var(--line-strong);
+      box-shadow: var(--shadow);
+    }
+    .pitch-remote.is-live {
+      border-color: var(--green);
+      box-shadow: 0 0 0 3px rgba(5, 122, 85, 0.16), var(--shadow);
+    }
+    .pitch-remote-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .pitch-remote-head h2 { margin: 0; font-size: 17px; font-weight: 800; }
+    .pitch-remote-head p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+    .pitch-badge {
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: var(--soft);
+      color: var(--ink-sec);
+      border: 1px solid var(--line-strong);
+    }
+    .pitch-remote.is-live .pitch-badge {
+      background: #fee2e2;
+      color: #b91c1c;
+      border-color: #fca5a5;
+    }
+    [data-theme="dark"] .pitch-remote.is-live .pitch-badge {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.4);
+    }
+    .pitch-btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .pitch-btn-row button, .pitch-btn-row a {
+      min-height: 46px;
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 800;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pitch-btn-row a {
+      background: var(--soft);
+      color: var(--ink);
+      border: 1px solid var(--line-strong);
+    }
+    .pitch-btn-stop {
+      background: #dc2626 !important;
+      color: #ffffff !important;
+    }
+    .pitch-slide-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--line);
+    }
+    .pitch-slide-bar button { min-height: 44px; min-width: 44px; padding: 8px 14px; }
+    .pitch-slide-num.is-current {
+      background: var(--green) !important;
+      color: #ffffff !important;
+      border-color: var(--green) !important;
+    }
     @media(max-width:800px) {
       .report-columns { grid-template-columns: 1fr; }
       main { padding: 22px 16px 100px; }
@@ -271,6 +353,32 @@
   <header class="top"><div><a class="back" href="{{ url_for('parking_demo.parking') }}">← 주차장 검색으로</a><p class="eyebrow">{{ 'ADMIN DASHBOARD · DEMO SESSION' if (demo_mode and owner) else 'ADMIN DASHBOARD · DEMO PREVIEW' if demo_mode else 'ADMIN DASHBOARD' }}</p><h1>{{ '관리자 대시보드 (세션 내 체험)' if (demo_mode and owner) else '관리자 대시보드 (체험용 샘플)' if demo_mode else '관리자 대시보드' }}</h1><p>{{ '게스트 체험 세션에서 샘플 권한 부여·해제까지 직접 눌러 볼 수 있습니다. 실제 운영 DB에는 반영되지 않습니다.' if (demo_mode and owner) else '비로그인 평가자·방문자용 읽기 전용 미리보기입니다. 실제 운영 데이터와 권한 변경은 관리자 로그인 후 /admin에서 보호됩니다.' if demo_mode else '검색 현황과 보안 기록을 한눈에 확인하세요.' }}</p></div><span class="top-note">{{ '세션 내 편집' if (demo_mode and owner) else '읽기 전용 샘플' if demo_mode else '관리자 전용' }}</span></header>
   {% if demo_mode %}<div class="notice" role="status">체험용 샘플 데이터로 표시 중입니다. 실제 운영 DB·계정·활동 로그는 노출되지 않으며, 실제 관리자 화면은 <a href="{{ url_for('parking_demo.account', mode='login') }}">관리자 로그인</a> 후 <code>/admin</code>에서 접근할 수 있습니다.{% if not owner %}<form method="post" action="{{ url_for('parking_demo.toggle_demo_mode') }}" style="margin-top:10px"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="next" value="{{ url_for('parking_demo.admin_demo') }}"><button type="submit" name="action" value="start">테스트 모드 켜고 샘플 권한 관리 해보기 →</button></form>{% endif %}</div>{% endif %}
   {% if updated %}<div class="notice" role="status">권한 설정을 저장했습니다.</div>{% endif %}
+  {% if not demo_mode and presentation_state is defined %}
+  <section id="pitch-remote" class="pitch-remote{% if presentation_state.active %} is-live{% endif %}" aria-label="발표 모드 전체 통제">
+    <div class="pitch-remote-head">
+      <div>
+        <h2>발표 모드 전체 통제 (모바일 리모컨)</h2>
+        <p>발표 모드를 켜면 지금 홈페이지(<code>/</code>)를 보고 있는 모든 방문자가 발표 자료(<code>/pitch</code>)로 자동 이동하며, 아래 버튼으로 슬라이드를 함께 넘길 수 있습니다.</p>
+      </div>
+      <span id="pitch-status-badge" class="pitch-badge">{{ '🔴 발표 모드 ON · ' ~ (presentation_state.slide + 1) ~ ' / ' ~ presentation_state.total_slides ~ '장' if presentation_state.active else '일반 모드 (대기 중)' }}</span>
+    </div>
+    <form method="post" action="{{ url_for('parking_demo.control_presentation') }}" id="pitch-remote-form">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
+      <div class="pitch-btn-row">
+        <button type="submit" name="action" value="start" id="pitch-start-btn">▶ 발표 모드 켜기 (전체 이동)</button>
+        <button type="submit" name="action" value="stop" id="pitch-stop-btn" class="pitch-btn-stop">⏹ 발표 모드 끄기 (홈 복귀)</button>
+        <a href="{{ url_for('parking_demo.pitch_deck') }}" target="_blank" rel="noopener noreferrer">발표 화면 열기 (/pitch) ↗</a>
+      </div>
+      <div class="pitch-slide-bar">
+        <button type="submit" class="secondary" name="action" value="prev" data-remote-action="prev">◀ 이전 장</button>
+        {% for idx in range(presentation_state.total_slides) %}
+        <button type="button" class="secondary pitch-slide-num{% if idx == presentation_state.slide %} is-current{% endif %}" data-goto-slide="{{ idx }}">{{ idx + 1 }}장</button>
+        {% endfor %}
+        <button type="submit" class="secondary" name="action" value="next" data-remote-action="next">다음 장 ▶</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
   <nav class="nav" aria-label="대시보드 메뉴"><a href="#report">AI 보고서</a><a href="#security">보안 분석</a><a href="#favorites">즐겨찾기 순위</a><a href="#activity">활동 기록</a><a href="#changes">데이터 변경</a>{% if owner %}<a href="#admins">권한 관리</a>{% endif %}</nav>
   <section class="stats" aria-label="최근 현황">
     <a class="stat" href="#activity"><span class="stat-label">검색 성공</span><strong>{{ search_summary.success }}<small>건</small></strong><small>최근 활동 100건 중</small></a>
@@ -285,4 +393,33 @@
   <section id="changes" class="panel"><div class="panel-head"><div><h2>주차장 데이터 변경</h2><p>최근 100건의 변경 기록</p></div><span class="count">{{ changes|length }}건</span></div><div class="table-wrap"><table><thead><tr><th>시각 (UTC)</th><th>관리자 ID</th><th>주차장 ID</th><th>작업</th></tr></thead><tbody>{% for change in changes %}<tr><td>{{ change.occurred_at }}</td><td>{{ change.actor_id or '시스템' }}</td><td>{{ change.parking_lot_id }}</td><td>{{ change.operation }}</td></tr>{% else %}<tr><td class="empty" colspan="4">기록이 없습니다.</td></tr>{% endfor %}</tbody></table></div></section></div>
   <section id="activity" class="panel"><div class="panel-head"><div><h2>활동 기록</h2><p>최근 100건 · 검색한 지역명은 기록되지 않습니다.</p></div><span class="count">{{ logs|length }}건</span></div><div class="table-wrap"><table><thead><tr><th>시각 (UTC)</th><th>계정 별칭</th><th>행동</th><th>판정</th><th>결과 수</th><th>제공자 호출</th></tr></thead><tbody>{% for log in logs %}<tr><td>{{ log.created_at }}</td><td>{{ log.actor_alias }}</td><td>{{ log.action }}</td><td>{{ log.outcome }}</td><td>{{ log.result_count }}</td><td>{{ log.provider_calls }}</td></tr>{% else %}<tr><td class="empty" colspan="6">기록이 없습니다.</td></tr>{% endfor %}</tbody></table></div></section>
   {% if owner %}<section id="admins" class="panel"><div class="panel-head"><div><h2>{{ '관리자 권한 관리 (체험 세션 전용)' if demo_mode else '관리자 권한 관리' }}</h2><p>{{ '테스트 모드에서는 현재 브라우저 세션 안에서만 @example.test 또는 @example.com 예시 계정을 추가·해제하며 실제 운영 DB에는 반영되지 않습니다.' if demo_mode else '최고 관리자만 권한을 부여하거나 해제할 수 있습니다.' }}</p></div><span class="count">{{ admins|length }}명</span></div><form method="post" class="grant"><input type="hidden" name="form_token" value="{{ form_token }}"><div class="input-group"><label for="admin-email">{{ '예시 이메일 (@example.test / @example.com)' if demo_mode else '가입 이메일' }}</label><input id="admin-email" name="email" type="email" required maxlength="254" placeholder="{{ '예: judge@example.test' if demo_mode else '가입할 때 사용한 이메일' }}"></div><button name="action" value="grant_admin">관리자 권한 부여</button></form>{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}<div class="table-wrap"><table><thead><tr><th>관리자 ID</th><th>관리</th></tr></thead><tbody>{% for admin in admins %}<tr><td>{{ admin.user_id }}</td><td>{% if admin.user_id == owner_id %}<span class="badge">최고 관리자</span>{% else %}<form method="post"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="user_id" value="{{ admin.user_id }}"><button class="secondary" name="action" value="revoke_admin">관리자 권한 해제</button></form>{% endif %}</td></tr>{% else %}<tr><td class="empty" colspan="2">관리자 기록이 없습니다.</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
-</main>{% include '_chat_widget.html' %}</body></html>
+</main>{% if not demo_mode and presentation_state is defined %}<script>
+(() => {
+  const box = document.getElementById('pitch-remote');
+  const form = document.getElementById('pitch-remote-form');
+  const badge = document.getElementById('pitch-status-badge');
+  if (!box || !form || !badge) return;
+  const slideBtns = Array.from(form.querySelectorAll('[data-goto-slide]'));
+  const applyState = (st) => {
+    box.classList.toggle('is-live', Boolean(st.active));
+    badge.textContent = st.active ? `🔴 발표 모드 ON · ${st.slide + 1} / ${st.total_slides}장` : '일반 모드 (대기 중)';
+    slideBtns.forEach((btn) => btn.classList.toggle('is-current', Number(btn.dataset.gotoSlide) === st.slide));
+  };
+  const sendControl = async (action, slide) => {
+    const body = new FormData();
+    body.set('form_token', form.elements.form_token.value);
+    body.set('action', action);
+    if (slide !== undefined) body.set('slide', String(slide));
+    try {
+      const res = await fetch(form.action, { method: 'POST', body, headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } });
+      if (res.ok) applyState(await res.json());
+    } catch (_) {}
+  };
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const action = e.submitter ? e.submitter.value : '';
+    if (action) sendControl(action);
+  });
+  slideBtns.forEach((btn) => btn.addEventListener('click', () => sendControl('goto', btn.dataset.gotoSlide)));
+})();
+</script>{% endif %}{% include '_chat_widget.html' %}</body></html>

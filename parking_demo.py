@@ -10,8 +10,9 @@ import os
 import re
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
 from uuid import UUID
-from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, send_from_directory, session, url_for
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 
 import ai_assistant
@@ -958,7 +959,8 @@ def admin():
                            favorite_ranking=favorite_ranking, search_summary=search_summary,
                            security_reports=security_reports, admin_ai_report=report, admin_ai_report_run=report_run,
                            form_token=form_token(), updated=request.args.get("updated") == "1",
-                           owner=owner, admins=admins, owner_id=user["id"], demo_mode=False), status
+                           owner=owner, admins=admins, owner_id=user["id"], demo_mode=False,
+                           presentation_state=get_presentation_state()), status
 
 
 @parking_demo.route("/demo/admin", methods=["GET", "POST"])
@@ -1457,3 +1459,117 @@ def assistant():
     session["assistant_history"] = (history + [{"role": "user", "text": message},
                                     {"role": "model", "text": reply}])[-6:]
     return jsonify(message=reply, places=places[:3], remaining=remaining, search=client_search_view(view, user, full_access=full_access), **extra)
+
+
+PRESENTATION_DIR = Path(__file__).resolve().parent / "presentation"
+PRESENTATION_SLIDES = 6
+PRESENTATION_IMAGES = frozenset({
+    "01_home_search.png",
+    "02_demo_mode_features.png",
+    "03_demo_admin.png",
+})
+
+
+def _presentation_db():
+    db = current_app.session_interface.db(current_app)
+    db.execute("""CREATE TABLE IF NOT EXISTS presentation_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        active INTEGER NOT NULL DEFAULT 0,
+        slide INTEGER NOT NULL DEFAULT 0,
+        updated_at REAL NOT NULL DEFAULT 0
+    )""")
+    return db
+
+
+def get_presentation_state():
+    with closing(_presentation_db()) as db:
+        row = db.execute("SELECT active, slide, updated_at FROM presentation_state WHERE id = 1").fetchone()
+    if not row:
+        return {"active": False, "slide": 0, "total_slides": PRESENTATION_SLIDES, "updated_at": 0.0}
+    slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
+    return {"active": bool(row[0]), "slide": slide, "total_slides": PRESENTATION_SLIDES, "updated_at": float(row[2])}
+
+
+def set_presentation_state(active=None, slide=None, step=None):
+    now_ts = datetime.now(timezone.utc).timestamp()
+    with closing(_presentation_db()) as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT active, slide FROM presentation_state WHERE id = 1").fetchone()
+        cur_active = bool(row[0]) if row else False
+        cur_slide = int(row[1]) if row else 0
+        next_active = cur_active if active is None else bool(active)
+        if slide is not None:
+            next_slide = max(0, min(PRESENTATION_SLIDES - 1, int(slide)))
+        elif step is not None:
+            next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide + int(step)))
+        else:
+            next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide))
+        db.execute(
+            "INSERT INTO presentation_state (id, active, slide, updated_at) VALUES (1, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET active = excluded.active, slide = excluded.slide, updated_at = excluded.updated_at",
+            (1 if next_active else 0, next_slide, now_ts),
+        )
+        db.commit()
+    return {"active": next_active, "slide": next_slide, "total_slides": PRESENTATION_SLIDES, "updated_at": now_ts}
+
+
+@parking_demo.get("/pitch")
+@parking_demo.get("/pitch/")
+def pitch_deck():
+    if not (PRESENTATION_DIR / "index.html").is_file():
+        abort(404, "발표 자료를 찾을 수 없습니다.")
+    return send_from_directory(PRESENTATION_DIR, "index.html", mimetype="text/html; charset=utf-8", max_age=0)
+
+
+@parking_demo.get("/pitch/img/<filename>")
+def pitch_image(filename):
+    if filename not in PRESENTATION_IMAGES:
+        abort(404)
+    img_dir = PRESENTATION_DIR / "img"
+    if not (img_dir / filename).is_file():
+        abort(404)
+    response = send_from_directory(img_dir, filename, mimetype="image/png", max_age=3600)
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
+@parking_demo.get("/presentation/status")
+def presentation_status():
+    return jsonify(get_presentation_state())
+
+
+@parking_demo.post("/admin/presentation")
+def control_presentation():
+    check_form_token()
+    user = current_user()
+    if not user:
+        abort(401)
+    try:
+        if not store.is_admin(session["access_token"]):
+            abort(403)
+    except store.SupabaseError:
+        abort(503, "관리자 권한을 확인하지 못했습니다.")
+    action = request.form.get("action", "").strip()
+    if action == "start":
+        slide_raw = request.form.get("slide", "").strip()
+        slide_val = int(slide_raw) if slide_raw.isdigit() else 0
+        state = set_presentation_state(active=True, slide=slide_val)
+    elif action == "stop":
+        state = set_presentation_state(active=False)
+    elif action == "prev":
+        state = set_presentation_state(step=-1)
+    elif action == "next":
+        state = set_presentation_state(step=1)
+    elif action == "goto":
+        slide_raw = request.form.get("slide", "").strip()
+        if not slide_raw.isdigit():
+            abort(400, "올바른 슬라이드 번호를 선택해 주세요.")
+        state = set_presentation_state(slide=int(slide_raw))
+    else:
+        abort(400, "올바른 발표 제어 요청이 아닙니다.")
+    wants_json = request.headers.get("X-Requested-With") == "fetch" or (
+        request.accept_mimetypes.best_match(("application/json", "text/html")) == "application/json"
+    )
+    if wants_json:
+        return jsonify(state)
+    return redirect(url_for(".admin"), code=303)
