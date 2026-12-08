@@ -234,6 +234,50 @@ class JointReviewImprovementTests(unittest.TestCase):
             self.assertEqual(rows_mock.call_count, 1)
             self.assertEqual(len(second), 1)
             self.assertNotIn("distance_km", second[0])
+            # Stale-while-revalidate: expired fresh TTL still serves cached rows immediately and refreshes in background
+            import time as _time
+            refreshed = threading.Event() if hasattr(self, "_t") else __import__("threading").Event()
+            updated_rows = [{**sample_rows[0], "prkplceNm": "갱신된 무료주차장"}]
+
+            def fake_bg_rows(fee=None):
+                refreshed.set()
+                return iter(updated_rows)
+
+            parking_provider._free_cache_expires = _time.monotonic() - 1
+            parking_provider._free_cache_stale_until = _time.monotonic() + 300
+            with patch("parking_provider.parking_rows", side_effect=fake_bg_rows):
+                stale_hit = parking_provider.search_parking("", "all")
+                self.assertEqual(stale_hit[0]["name"], "중앙 무료주차장")
+                self.assertTrue(refreshed.wait(timeout=2))
+                for _ in range(40):
+                    if parking_provider._free_cache and parking_provider._free_cache[0][2]["name"] == "갱신된 무료주차장":
+                        break
+                    _time.sleep(0.02)
+                self.assertEqual(parking_provider._free_cache[0][2]["name"], "갱신된 무료주차장")
+
+            # Generation guard: a slow background refresh must NOT overwrite a newer foreground fetch or clear_cache()
+            bg_started = __import__("threading").Event()
+            bg_release = __import__("threading").Event()
+
+            def slow_bg_rows(fee=None):
+                bg_started.set()
+                bg_release.wait(timeout=2)
+                return iter([{**sample_rows[0], "prkplceNm": "느린 구버전"}])
+
+            parking_provider._free_cache_expires = _time.monotonic() - 1
+            parking_provider._free_cache_stale_until = _time.monotonic() + 300
+            with patch("parking_provider.parking_rows", side_effect=slow_bg_rows):
+                parking_provider.search_parking("", "all")
+                self.assertTrue(bg_started.wait(timeout=2))
+            # While slow background refresh is blocked, expire stale window and run foreground fetch
+            parking_provider._free_cache_expires = _time.monotonic() - 2
+            parking_provider._free_cache_stale_until = _time.monotonic() - 1
+            with patch("parking_provider.parking_rows", return_value=iter([{**sample_rows[0], "prkplceNm": "최신 포그라운드"}])):
+                fg = parking_provider.search_parking("", "all")
+                self.assertEqual(fg[0]["name"], "최신 포그라운드")
+            bg_release.set()
+            _time.sleep(0.08)
+            self.assertEqual(parking_provider._free_cache[0][2]["name"], "최신 포그라운드")
 
     def test_templates_preserve_server_navigate_and_kakao_map_guards(self):
         root = Path(__file__).resolve().parents[1] / "templates"
@@ -1242,6 +1286,56 @@ class JointReviewImprovementTests(unittest.TestCase):
         self.assertIn("key !== localKey", guest_pitch)
         self.assertIn("let wasBroadcastActive = fromLiveRedirect;", guest_pitch)
         self.assertIn(".live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }", guest_pitch)
+
+        # 4) Home discoverability, quick-chip 5km 강남역, mode-specific chat disclosure, and Gemini 404 model fallback
+        home_guest = self.app.test_client().get("/").data.decode("utf-8")
+        self.assertIn('href="/pitch"', home_guest)
+        self.assertIn('class="demo-cta"', home_guest)
+        self.assertIn('로그인 없이 전체 체험 →', home_guest)
+        self.assertIn('data-quick-location="강남역" data-quick-radius="5"', home_guest)
+        self.assertIn("Google Gemini에 전송되며", home_guest)
+
+        demo_c = self.app.test_client()
+        demo_c.get("/")
+        with demo_c.session_transaction() as sess:
+            dtok = sess["parking_form_token"]
+        demo_c.post("/demo/mode", data={"form_token": dtok, "action": "start"})
+        home_demo = demo_c.get("/").data.decode("utf-8")
+        self.assertIn("규칙 기반 체험 도우미", home_demo)
+        self.assertIn("Google Gemini로 전송되지 않으며", home_demo)
+        self.assertNotIn("Google Gemini에 전송되며", home_demo)
+
+        # Logged-out /demo/admin must show live Gemini disclosure (matching /assistant), while demo-session /demo/admin shows rule-based disclosure
+        guest_admin_preview = self.app.test_client().get("/demo/admin").data.decode("utf-8")
+        self.assertIn("Google Gemini에 전송되며", guest_admin_preview)
+        self.assertNotIn("Google Gemini로 전송되지 않으며", guest_admin_preview)
+        self.assertIn("const isDemoMode = false;", guest_admin_preview)
+        demo_admin_preview = demo_c.get("/demo/admin").data.decode("utf-8")
+        self.assertIn("Google Gemini로 전송되지 않으며", demo_admin_preview)
+        self.assertIn("const isDemoMode = true;", demo_admin_preview)
+
+        import ai_assistant, io, json as _json
+        from urllib.error import HTTPError as _HTTPError
+        prev_active = ai_assistant._active_model
+        ai_assistant._active_model = None
+        try:
+            ok_body = _json.dumps({"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": _json.dumps({"action": "reply", "reply": "안녕", "location": "", "place_type": "all", "favorite_after_search": False})}]}}]}).encode()
+
+            class _Resp:
+                def __enter__(self): return io.BytesIO(ok_body)
+                def __exit__(self, *a): return False
+
+            with (
+                patch("ai_assistant.setting", side_effect=lambda k: {"GEMINI_API_KEY": "k", "GEMINI_FREE_TIER_CONFIRMED": "true"}.get(k, "")),
+                patch("ai_assistant.urlopen", side_effect=[_HTTPError("https://x", 404, "not found", {}, None), _Resp()]) as u_mock,
+            ):
+                ans = ai_assistant.respond("안녕", [])
+                self.assertEqual(ans["reply"], "안녕")
+                self.assertEqual(u_mock.call_count, 2)
+                self.assertIn("gemini-3.1-flash-lite-preview", u_mock.call_args_list[1].args[0].full_url)
+                self.assertEqual(ai_assistant._active_model, "gemini-3.1-flash-lite-preview")
+        finally:
+            ai_assistant._active_model = prev_active
 
 
 if __name__ == "__main__":

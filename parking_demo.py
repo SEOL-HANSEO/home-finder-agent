@@ -1120,6 +1120,7 @@ def admin_demo():
         admins=admins,
         owner_id=admins[0]["user_id"] if admins else "",
         demo_mode=True,
+        chat_demo_mode=demo_interactive,
         reset_chat_storage=bool(session.pop("reset_chat_storage", False)),
     ), status
 
@@ -1653,8 +1654,8 @@ def _verify_presentation_admin():
             _admin_fast_cache[fresh_key] = now_mono + 5.0
 
 
-@parking_demo.get("/pitch")
 @parking_demo.get("/pitch/")
+@parking_demo.get("/pitch")
 def pitch_deck():
     html_path = PRESENTATION_DIR / "index.html"
     if not html_path.is_file():

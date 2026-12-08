@@ -320,22 +320,33 @@
   @media (max-width: 600px) { .parking-chat { right: 14px; bottom: 14px; } }
 </style>
 <aside class="parking-chat" aria-label="AI 주차장 도우미">
+  {% set chat_demo = chat_demo_mode if chat_demo_mode is defined else (demo_mode | default(false)) %}
   <section class="chat-window" id="floating-chat-window" aria-label="AI 주차장 대화" hidden>
     <div class="chat-header">
       <div>
-        <div class="chat-header-title"><span class="chat-status-dot" aria-hidden="true"></span><strong>AI 주차장 도우미</strong></div>
-        <small>어느 화면에서나 이어서 대화해요</small>
+        <div class="chat-header-title"><span class="chat-status-dot" aria-hidden="true"></span><strong>{{ '체험 주차장 도우미' if chat_demo else 'AI 주차장 도우미' }}</strong></div>
+        <small>{{ '규칙 기반 체험 · Gemini 미사용 (실제 DB 미반영)' if chat_demo else '어느 화면에서나 이어서 대화해요' }}</small>
       </div>
       <button class="chat-close" id="floating-chat-close" type="button" aria-label="대화창 닫기">×</button>
     </div>
     <div class="chat-log" id="floating-chat-log" role="log" aria-live="polite"></div>
     <div class="chat-suggestions" aria-label="추천 질문">
       <button type="button" class="chat-chip" data-chat-prompt="서울역 근처 무료 주차장 찾아줘">서울역 근처 찾기</button>
+      {% if chat_demo %}
+      <button type="button" class="chat-chip" data-chat-prompt="1번 즐겨찾기 추가">1번 즐겨찾기 추가</button>
+      <button type="button" class="chat-chip" data-chat-prompt="관리자 화면 열어줘">체험 관리자 열기</button>
+      {% else %}
       <button type="button" class="chat-chip" data-chat-prompt="찜 목록 보여줘">찜 목록 보기</button>
       <button type="button" class="chat-chip" data-chat-prompt="다크 모드로 바꿔줘">다크 모드 전환</button>
+      {% endif %}
     </div>
+    {% if chat_demo %}
+    <p class="chat-disclosure">예: 서울역 무료 주차장 찾아줘 · 1번 즐겨찾기 추가 · 찜 목록 보여줘 · 테스트 종료</p>
+    <p class="chat-disclosure"><strong>규칙 기반 체험 도우미</strong> · 테스트 모드에서는 입력이 Google Gemini로 전송되지 않으며 AI 할당량과 실제 운영 DB를 사용하지 않습니다. 검색 위치 확인에는 외부 지도 서비스가 사용됩니다.</p>
+    {% else %}
     <p class="chat-disclosure">예: 울산 주차장 찾아서 찜해줘 · 찜 목록 보여줘 · 1번 찜 해제해줘</p>
     <p class="chat-disclosure">비로그인 하루 3회 · 로그인 회원 하루 5회 · 관리자는 전체 AI 이용 한도 내에서 무제한 · 대화와 검색 결과는 Google Gemini에 전송되며, 검색 위치 확인에는 외부 지도 서비스가 사용됩니다.</p>
+    {% endif %}
     <form class="chat-compose" id="floating-chat-form" action="{{ url_for('parking_demo.assistant') }}" method="post">
       <input type="hidden" name="form_token" value="{{ form_token }}">
       <input name="message" maxlength="500" required aria-label="메시지" placeholder="예: 서울역 근처 무료 주차장">
@@ -351,7 +362,7 @@
   const close = document.getElementById('floating-chat-close');
   const log = document.getElementById('floating-chat-log');
   const form = document.getElementById('floating-chat-form');
-  const isDemoMode = {{ demo_mode | default(false) | tojson }};
+  const isDemoMode = {{ chat_demo | tojson }};
   const storageKey = isDemoMode ? 'parking-chat-demo-v1' : 'parking-chat-v2';
   const adminConfirmUrl = {{ url_for('parking_demo.confirm_chat_admin_action') | tojson }};
   const resetChatStorage = {{ reset_chat_storage | default(false) | tojson }};
