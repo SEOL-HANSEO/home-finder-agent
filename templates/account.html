@@ -229,7 +229,7 @@
     <form method="post">
       <input type="hidden" name="form_token" value="{{ form_token }}">
       <label for="username">이메일</label>
-      <input id="username" name="username" type="email" autocomplete="username" maxlength="254" placeholder="name@example.com" required>
+      <input id="username" name="username" type="email" autocomplete="username" maxlength="254" placeholder="name@example.com" value="{{ email or '' }}" required>
       <label for="password">비밀번호</label>
       <input id="password" name="password" type="password" autocomplete="{{ 'current-password' if mode == 'login' else 'new-password' }}" minlength="8" maxlength="128" placeholder="8자 이상 입력" required>
       {% if notice %}<p class="notice-box" role="status">{{ notice }}</p>{% endif %}

@@ -31,6 +31,7 @@
     <nav aria-label="돌아가기">
       {% if status == 401 %}
         <a class="primary" href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a>
+        <a href="{{ url_for('parking_demo.admin_demo') }}">관리자 화면 미리보기 (샘플)</a>
       {% endif %}
       <a{% if status != 401 %} class="primary"{% endif %} href="{{ url_for('parking_demo.parking') }}">홈으로 돌아가기</a>
     </nav>

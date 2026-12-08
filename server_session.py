@@ -19,6 +19,44 @@ class ServerSession(dict, SessionMixin):
         self.sid = sid or secrets.token_urlsafe(32)
         self.new = new
         self.old_sid = None
+        self._dirty_keys = set()
+        self._deleted_keys = set()
+        self._cleared = False
+
+    def __setitem__(self, key, value):
+        self._dirty_keys.add(key)
+        self._deleted_keys.discard(key)
+        return super().__setitem__(key, value)
+
+    def __delitem__(self, key):
+        self._dirty_keys.discard(key)
+        self._deleted_keys.add(key)
+        return super().__delitem__(key)
+
+    def pop(self, key, *args):
+        if key in self:
+            self._dirty_keys.discard(key)
+            self._deleted_keys.add(key)
+        return super().pop(key, *args)
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self._dirty_keys.add(key)
+            self._deleted_keys.discard(key)
+        return super().setdefault(key, default)
+
+    def update(self, *args, **kwargs):
+        incoming = dict(*args, **kwargs)
+        for key in incoming:
+            self._dirty_keys.add(key)
+            self._deleted_keys.discard(key)
+        return super().update(incoming)
+
+    def clear(self):
+        self._cleared = True
+        self._dirty_keys.clear()
+        self._deleted_keys.clear()
+        return super().clear()
 
     def rotate(self):
         self.old_sid = self.sid
@@ -81,12 +119,25 @@ class SQLiteSessionInterface(SessionInterface):
                 self._last_cleanup[cleanup_key] = now_mono
                 should_cleanup = True
         with closing(self.db(app)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             if should_cleanup:
+                try:
+                    db.execute("DELETE FROM demo_favorites WHERE sid IN (SELECT sid FROM sessions WHERE expires <= ?)", (now_ts,))
+                except sqlite3.OperationalError:
+                    pass
                 db.execute("DELETE FROM sessions WHERE expires <= ?", (now_ts,))
             if session.old_sid:
                 db.execute("DELETE FROM sessions WHERE sid=?", (session.old_sid,))
+                try:
+                    db.execute("DELETE FROM demo_favorites WHERE sid=?", (session.old_sid,))
+                except sqlite3.OperationalError:
+                    pass
             if not session:
                 db.execute("DELETE FROM sessions WHERE sid=?", (session.sid,))
+                try:
+                    db.execute("DELETE FROM demo_favorites WHERE sid=?", (session.sid,))
+                except sqlite3.OperationalError:
+                    pass
                 response.delete_cookie(name, path=self.get_cookie_path(app), secure=self.get_cookie_secure(app), httponly=True, samesite="Lax")
                 return
             expires = datetime.now(timezone.utc) + timedelta(hours=8)
@@ -94,29 +145,35 @@ class SQLiteSessionInterface(SessionInterface):
             if session.new:
                 db.execute("INSERT INTO sessions (data, expires, sid) VALUES (?, ?, ?)", values)
             else:
-                db.execute("BEGIN IMMEDIATE")
                 existing_row = db.execute("SELECT data FROM sessions WHERE sid=?", (session.sid,)).fetchone()
                 if not existing_row:
-                    db.commit()
-                    response.delete_cookie(name, path=self.get_cookie_path(app), secure=self.get_cookie_secure(app), httponly=True, samesite="Lax")
+                    # SID was already rotated or deleted by a concurrent request; do not wipe the browser's newer cookie.
                     return
-                merged = dict(session)
                 try:
                     existing_data = json.loads(existing_row[0])
                 except (ValueError, TypeError):
                     existing_data = {}
-                if isinstance(existing_data, dict):
-                    db_ver = existing_data.get("token_version", 0)
-                    mem_ver = merged.get("token_version", 0)
-                    if isinstance(db_ver, int) and isinstance(mem_ver, int) and db_ver > mem_ver:
-                        for key in ("access_token", "refresh_token", "token_version"):
-                            if key in existing_data:
-                                merged[key] = existing_data[key]
+                if not isinstance(existing_data, dict):
+                    existing_data = {}
+                if session._cleared:
+                    merged = dict(session)
+                else:
+                    merged = dict(existing_data)
+                    for key in session._deleted_keys:
+                        merged.pop(key, None)
+                    for key in session._dirty_keys:
+                        if key in session:
+                            merged[key] = session[key]
+                db_ver = existing_data.get("token_version", 0)
+                mem_ver = merged.get("token_version", 0)
+                if isinstance(db_ver, int) and isinstance(mem_ver, int) and db_ver > mem_ver:
+                    for key in ("access_token", "refresh_token", "token_version"):
+                        if key in existing_data:
+                            merged[key] = existing_data[key]
                 changed = db.execute(
                     "UPDATE sessions SET data=?, expires=? WHERE sid=?",
                     (json.dumps(merged), expires.timestamp(), session.sid),
                 ).rowcount
                 if not changed:
-                    response.delete_cookie(name, path=self.get_cookie_path(app), secure=self.get_cookie_secure(app), httponly=True, samesite="Lax")
                     return
         response.set_cookie(name, session.sid, expires=expires, httponly=True, secure=self.get_cookie_secure(app), samesite="Lax", path=self.get_cookie_path(app))

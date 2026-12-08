@@ -562,6 +562,472 @@ class JointReviewImprovementTests(unittest.TestCase):
             with self.client.session_transaction() as session:
                 self.assertNotIn("access_token", session)
 
+    @patch("parking_demo.store.call")
+    def test_demo_admin_preview_is_read_only_without_db_calls_and_real_admin_stays_locked(self, call):
+        res = self.client.get("/demo/admin")
+        self.assertEqual(res.status_code, 200)
+        body = res.data.decode("utf-8")
+        self.assertIn("체험용 샘플", body)
+        self.assertNotIn('name="action" value="grant_admin"', body)
+        call.assert_not_called()
+
+        locked = self.client.get("/admin")
+        self.assertEqual(locked.status_code, 401)
+        call.assert_not_called()
+
+    def test_whitespace_location_and_invalid_type_return_specific_messages(self):
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+        blank = self.client.post("/", data={"form_token": "csrf", "action": "search", "location": "   ", "place_type": "all"})
+        self.assertEqual(blank.status_code, 400)
+        self.assertIn("검색할 지역이나 주소를 입력해 주세요.", blank.data.decode("utf-8"))
+
+        bad_type = self.client.post("/", data={"form_token": "csrf", "action": "search", "location": "서울역", "place_type": "invalid"})
+        self.assertEqual(bad_type.status_code, 400)
+        self.assertIn("주차장 유형을 확인해 주세요.", bad_type.data.decode("utf-8"))
+
+    def test_guest_home_shows_demo_admin_link_fee_alert_sample_and_trust_footer(self):
+        res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        body = res.data.decode("utf-8")
+        self.assertIn("/demo/admin", body)
+        self.assertIn("/demo/mode", body)
+        self.assertIn("체험 예시 (샘플)", body)
+        self.assertIn("실시간 빈자리 정보는 제공되지 않으며", body)
+        self.assertIn("Google Gemini", body)
+
+    @patch("parking_demo.ai_assistant.configured", return_value=True)
+    @patch("parking_demo.nearby_parking")
+    @patch("parking_demo.store.call")
+    def test_guest_demo_mode_unlocks_all_features_in_session_without_touching_real_db_or_admin(
+        self, call, nearby, configured
+    ):
+        # CSRF required to toggle demo mode
+        self.assertEqual(self.client.post("/demo/mode", data={"action": "start"}).status_code, 403)
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+            session["assistant_history"] = [{"role": "user", "text": "이전 대화"}]
+            session["search_view"] = {"location": "서울역", "place_type": "off_street", "radius": 5, "center": [37.55, 126.97], "places": []}
+        old_sid = self._session_cookie()
+        start = self.client.post("/demo/mode", data={"form_token": "csrf", "action": "start"})
+        self.assertEqual(start.status_code, 303)
+        self.assertNotEqual(self._session_cookie(), old_sid)
+
+        # Starting demo clears server history, triggers browser storage reset, and preserves prior search criteria
+        home = self.client.get("/?demo=1")
+        self.assertEqual(home.status_code, 200)
+        home_text = home.data.decode("utf-8")
+        self.assertIn("테스트 모드 중", home_text)
+        self.assertIn("resetChatStorage = true", home_text)
+        self.assertIn("방금 검색한 ‘서울역’ 전체 결과 보기", home_text)
+        with self.client.session_transaction() as session:
+            self.assertNotIn("assistant_history", session)
+            csrf = session["parking_form_token"]
+
+        # 1) Unlimited search results (limit=None) with ZERO audit DB writes
+        places = [
+            {"name": f"무료주차장 {i}", "area": f"서울 중구 {i}", "place_type": "off_street",
+             "lat": 37.55 + i * 0.001, "lon": 126.97, "distance_km": 0.1 * i,
+             "reference_date": "2026-11-01", "provider": "서울시", "spaces": "20",
+             "weekday_start": "00:00", "weekday_end": "23:59"}
+            for i in range(1, 8)
+        ]
+        nearby.return_value = (places, (37.55, 126.97))
+        search = self.client.post("/", data={"form_token": csrf, "action": "search", "location": "서울역", "place_type": "all"})
+        self.assertEqual(search.status_code, 200)
+        nearby.assert_called_once_with("서울역", "all", limit=None)
+        self.assertIn("7곳".encode(), search.data)
+
+        # 2) Save preferences into demo session
+        saved = self.client.post("/", data={"form_token": csrf, "action": "save", "location": "강남역", "place_type": "off_street"})
+        self.assertEqual(saved.status_code, 303)
+        reloaded = self.client.get("/")
+        self.assertIn('value="강남역"'.encode(), reloaded.data)
+
+        # 3) Favorites: seeded sample + fee alert + add + duplicate + one-line command (no AI quota call!) + delete
+        favs = self.client.get("/favorites")
+        self.assertEqual(favs.status_code, 200)
+        self.assertEqual(len(favs.json["favorites"]), 1)
+        fee = self.client.get("/favorites/fee-alerts")
+        self.assertEqual(fee.status_code, 200)
+        self.assertEqual(fee.json["state"], "ready")
+        self.assertEqual(len(fee.json["alerts"]), 1)
+
+        with self.app.app_context():
+            tok1 = demo_mod.favorite_token(places[0])
+            tok2 = demo_mod.favorite_token(places[1])
+        added = self.client.post("/favorites", data={"form_token": csrf, "action": "add", "place": tok1})
+        self.assertEqual((added.status_code, added.json["result"]), (200, "added"))
+        dup = self.client.post("/favorites", data={"form_token": csrf, "action": "add", "place": tok1})
+        self.assertEqual((dup.status_code, dup.json["result"]), (200, "already_saved"))
+        cmd = self.client.post("/favorites/command", data={"form_token": csrf, "command": "1번 즐겨찾기 추가", "place": [tok2]})
+        self.assertEqual((cmd.status_code, cmd.json["result"], cmd.json["mode"]), (200, "added", "모의 선택"))
+        deleted = self.client.post("/favorites", data={"form_token": csrf, "action": "delete", "place_key": added.json["place_key"]})
+        self.assertEqual(deleted.status_code, 200)
+
+        # 4) Email alerts toggle works in session
+        en = self.client.post("/favorites/email-alerts", data={"form_token": csrf, "action": "enable"})
+        self.assertEqual((en.status_code, en.json["enabled"], en.json["demo"]), (200, True, True))
+        dis = self.client.post("/favorites/email-alerts", data={"form_token": csrf, "action": "disable"})
+        self.assertEqual((dis.status_code, dis.json["enabled"]), (200, False))
+
+        # 5) /demo/admin rejects real/invalid emails, deduplicates case-insensitively, and real /admin STAYS 401
+        demo_admin = self.client.get("/demo/admin")
+        self.assertEqual(demo_admin.status_code, 200)
+        self.assertIn("세션 내 편집".encode(), demo_admin.data)
+        self.assertIn('href="#activity"'.encode(), demo_admin.data)
+        self.assertEqual(self.client.post("/demo/admin", data={"form_token": csrf, "action": "grant_admin", "email": "real@gmail.com"}).status_code, 400)
+        self.assertEqual(self.client.post("/demo/admin", data={"form_token": csrf, "action": "grant_admin", "email": "@example.test"}).status_code, 400)
+        granted = self.client.post("/demo/admin", data={"form_token": csrf, "action": "grant_admin", "email": "Judge@example.test"})
+        self.assertEqual(granted.status_code, 303)
+        dup_grant = self.client.post("/demo/admin", data={"form_token": csrf, "action": "grant_admin", "email": "judge@example.test"})
+        self.assertEqual(dup_grant.status_code, 303)
+        after_grant = self.client.get("/demo/admin")
+        after_html = after_grant.data.decode("utf-8")
+        self.assertEqual(after_html.count("<td>judge@example.test (체험 추가 · 샘플)</td>"), 1)
+        self.assertEqual(after_html.count('value="judge@example.test (체험 추가 · 샘플)"'), 1)
+        self.assertEqual(self.client.get("/admin").status_code, 401)
+
+        # 6) Demo chatbot works locally with ZERO Supabase RPC/AI calls, and map_select returns search payload
+        chat_theme = self.client.post("/assistant", data={"form_token": csrf, "message": "다크 모드로 바꿔줘"})
+        self.assertEqual((chat_theme.status_code, chat_theme.json["theme"]), (200, "dark"))
+        chat_map = self.client.post("/assistant", data={"form_token": csrf, "message": "1번 지도에서 보여줘"})
+        self.assertEqual((chat_map.status_code, chat_map.json["map_index"]), (200, 0))
+        self.assertIn("search", chat_map.json)
+
+        # 7) Atomic SQLite 50-item cap: two concurrent additions at 49 -> strictly 1 added, 1 limit_reached
+        sid_now = self._session_cookie()
+        with self.app.app_context():
+            with closing(demo_mod._demo_favorites_db()) as db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("DELETE FROM demo_favorites WHERE sid = ?", (sid_now,))
+                for i in range(demo_mod.DEMO_MAX_FAVORITES - 1):
+                    item = {"place_key": f"{i:064x}", "name": f"기존 {i}", "area": f"서울 {i}", "lat": 37.5, "lon": 127.0, "created_at": "2026-12-01T00:00:00Z"}
+                    db.execute("INSERT INTO demo_favorites VALUES (?, ?, ?, ?)", (sid_now, item["place_key"], json.dumps(item, ensure_ascii=False), item["created_at"]))
+                db.commit()
+        p50 = {"name": "동시50", "area": "서울 50", "lat": 37.551, "lon": 126.971}
+        p51 = {"name": "동시51", "area": "서울 51", "lat": 37.552, "lon": 126.972}
+        barrier = threading.Barrier(2)
+        outcomes = []
+
+        def add_worker(place):
+            with self.app.test_request_context("/"):
+                from flask import session as flask_session
+                flask_session.sid = sid_now
+                barrier.wait()
+                outcomes.append(demo_mod.demo_add_favorite(place)["result"])
+
+        t1 = threading.Thread(target=add_worker, args=(p50,))
+        t2 = threading.Thread(target=add_worker, args=(p51,))
+        t1.start()
+        t2.start()
+        t1.join(timeout=3)
+        t2.join(timeout=3)
+        self.assertEqual(sorted(outcomes), ["added", "limit_reached"])
+        self.assertEqual(len(self.client.get("/favorites").json["favorites"]), demo_mod.DEMO_MAX_FAVORITES)
+
+        # At 50-item cap, find-and-favorite via chat must NOT emit favorites_changed=True
+        chat_full = self.client.post("/assistant", data={"form_token": csrf, "message": "서울역 주차장 찾아서 찜해줘"})
+        self.assertEqual(chat_full.status_code, 200)
+        self.assertNotIn("favorites_changed", chat_full.json)
+        self.assertIn("한도", chat_full.json["message"])
+
+        # ZERO real Supabase calls (no audit, no quota, no favorites, no admin) throughout!
+        call.assert_not_called()
+
+        # 8) Stop demo mode clears state, rotates session, and triggers chat reset
+        sid_before_stop = self._session_cookie()
+        stopped = self.client.post("/demo/mode", data={"form_token": csrf, "action": "stop"})
+        self.assertEqual(stopped.status_code, 303)
+        self.assertNotEqual(self._session_cookie(), sid_before_stop)
+        self.assertEqual(self.client.get("/favorites").status_code, 401)
+
+    def test_round2_report_claims_login_email_preservation_and_405_handler(self):
+        # 1) Report claims catch activity count and shorthand failure count mismatches
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("검색 성공 2건, 실패 99건, 활동 기록 999건", {"activity_records": 3, "search_success": 2, "search_failure": 1})
+
+        # 2) Login 400 preserves submitted email
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+        bad_login = self.client.post("/account/login", data={"form_token": "csrf", "username": "keepme@example.test", "password": "short"})
+        self.assertEqual(bad_login.status_code, 400)
+        self.assertIn('value="keepme@example.test"', bad_login.data.decode("utf-8"))
+
+        # 3) 405 Method Not Allowed preserves Allow header and returns JSON for API path / HTML for browser
+        import app as main_app
+        c = main_app.app.test_client()
+        r_api = c.get("/assistant")
+        self.assertEqual((r_api.status_code, r_api.mimetype), (405, "application/json"))
+        self.assertIn("POST", r_api.headers.get("Allow", ""))
+        r_html = c.delete("/")
+        self.assertEqual((r_html.status_code, r_html.mimetype), (405, "text/html"))
+        self.assertIn("홈으로 돌아가기", r_html.data.decode("utf-8"))
+        self.assertIn("GET", r_html.headers.get("Allow", ""))
+
+        # 4) Pre-DATA SMTP noop()/MAIL FROM/RCPT TO disconnects raise PreSendDeliveryError (MailConfigError -> retried)
+        from email.message import EmailMessage
+        sample_msg = EmailMessage()
+        sample_msg["From"] = Address(addr_spec="s@example.test")
+        sample_msg["To"] = Address(addr_spec="r@example.test")
+        sample_msg["Subject"] = "테스트"
+        sample_msg.set_content("본문")
+
+        class DropOnNoop:
+            def noop(self):
+                raise smtplib.SMTPServerDisconnected("closed before DATA")
+
+            def close(self):
+                pass
+
+        with patch("parking_fee_mail.authenticate_gmail", return_value=DropOnNoop()):
+            with self.assertRaises(parking_fee_mail.PreSendDeliveryError) as ctx:
+                parking_fee_mail.deliver_gmail(Address(addr_spec="s@example.test"), "pw", sample_msg)
+            self.assertIsInstance(ctx.exception, parking_fee_mail.MailConfigError)
+
+        class DropOnMailFrom:
+            def noop(self):
+                return (250, b"OK")
+
+            def ehlo_or_helo_if_needed(self):
+                pass
+
+            def mail(self, _sender, options=()):
+                raise smtplib.SMTPServerDisconnected("closed on MAIL FROM")
+
+            def data(self, _raw):
+                raise AssertionError("data must not run after MAIL FROM failure")
+
+            def close(self):
+                pass
+
+        with patch("parking_fee_mail.authenticate_gmail", return_value=DropOnMailFrom()):
+            with self.assertRaises(parking_fee_mail.PreSendDeliveryError):
+                parking_fee_mail.deliver_gmail(Address(addr_spec="s@example.test"), "pw", sample_msg)
+
+        # 5) demo_resume_search persists across /demo/admin -> / visits until user submits a search
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+            session["search_view"] = {"location": "강남역", "place_type": "all", "radius": 3, "center": [37.498, 127.028], "places": []}
+        started = self.client.post("/demo/mode", data={"form_token": "csrf", "action": "start", "next": "/demo/admin"})
+        self.assertEqual(started.status_code, 303)
+        self.assertEqual(self.client.get("/demo/admin").status_code, 200)
+        home_with_banner = self.client.get("/")
+        self.assertIn("방금 검색한 ‘강남역’ 전체 결과 보기", home_with_banner.data.decode("utf-8"))
+        home_again = self.client.get("/")
+        self.assertIn("방금 검색한 ‘강남역’ 전체 결과 보기", home_again.data.decode("utf-8"))
+        with self.client.session_transaction() as session:
+            demo_csrf = session["parking_form_token"]
+        with patch("parking_demo.nearby_parking", return_value=([], (37.498, 127.028))):
+            self.client.post("/", data={"form_token": demo_csrf, "action": "search", "location": "강남역", "place_type": "all", "radius": "3"})
+        home_after_search = self.client.get("/")
+        self.assertNotIn("방금 검색한 ‘강남역’ 전체 결과 보기", home_after_search.data.decode("utf-8"))
+
+    def test_round1_session_key_merge_report_claim_check_554_retry_and_413_handler(self):
+        # A) Disjoint concurrent session key updates merge cleanly & rotated SID does not delete new cookie
+        with self.client.session_transaction() as session:
+            session["demo_mode"] = True
+            session["a"] = 1
+        sid = self._session_cookie()
+        with self.app.app_context():
+            req = type("Req", (), {"cookies": {"session": sid}})()
+            s1 = self.app.session_interface.open_session(self.app, req)
+            s2 = self.app.session_interface.open_session(self.app, req)
+            s1["demo_email_alerts"] = True
+            s2["demo_favorites"] = [{"place_key": "1" * 64}]
+            self.app.session_interface.save_session(self.app, s1, self.app.response_class("ok"))
+            self.app.session_interface.save_session(self.app, s2, self.app.response_class("ok"))
+            merged = demo_mod._reload_sid_data(sid)
+            self.assertTrue(merged["demo_email_alerts"])
+            self.assertEqual(merged["demo_favorites"], [{"place_key": "1" * 64}])
+
+            # Rotate s1 (deletes old sid); late save from stale s2 must NOT emit Set-Cookie delete
+            s1.rotate()
+            self.app.session_interface.save_session(self.app, s1, self.app.response_class("ok"))
+            late_resp = self.app.response_class("ok")
+            self.app.session_interface.save_session(self.app, s2, late_resp)
+            self.assertNotIn("Set-Cookie", late_resp.headers)
+
+        # B) Report claim consistency rejects contradicting search counts
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("최근 검색 성공 99건, 검색 실패 0건입니다.", {"search_success": 2, "search_failure": 1})
+        demo_mod.review_report_claims("최근 검색 성공 2건, 검색 실패 1건입니다.", {"search_success": 2, "search_failure": 1})
+
+        # C) Explicit SMTP 554 permanent/content rejection marks failed (not stuck pending) & allows retry
+        db_path = Path(self.tmp.name) / "smtp554.sqlite3"
+        sender = Address(addr_spec="sender@example.test")
+        lot = {"place_key": "c" * 64, "name": "주차장554", "area": "과천", "lat": 37.43, "lon": 127.0}
+        paid = {(parking_fee_alerts.text_key("주차장554"), parking_fee_alerts.text_key("과천")): [((37.43, 127.0), "유료", "2026-12-07")]}
+        with (
+            patch("parking_fee_mail.subscriptions", side_effect=lambda: iter((USER["id"],))),
+            patch("parking_fee_mail.owner_favorites", return_value=(sender, [lot])),
+            patch("parking_fee_mail.build_fee_index", return_value=paid),
+            patch("parking_fee_mail.still_subscribed", return_value=True),
+            patch("parking_fee_mail.send_gmail", side_effect=[smtplib.SMTPDataError(554, b"rejected"), None]) as send,
+        ):
+            self.assertEqual(parking_fee_mail.check_subscriptions(sender, "pw", state_path=db_path), (0, 1))
+            with closing(sqlite3.connect(db_path)) as db:
+                row = db.execute("SELECT status, last_error FROM paid_notice WHERE place_key = ?", ("c" * 64,)).fetchone()
+            self.assertEqual(row[0], "failed")
+            self.assertIn("554", row[1])
+            self.assertEqual(parking_fee_mail.check_subscriptions(sender, "pw", state_path=db_path), (1, 0))
+            self.assertEqual(send.call_count, 2)
+
+        # D) 413 Payload Too Large returns Korean HTML for browser and JSON for API
+        import app as main_app
+        big_client = main_app.app.test_client()
+        oversized = "x" * (20 * 1024)
+        html_413 = big_client.post("/", data={"location": oversized})
+        self.assertEqual((html_413.status_code, html_413.mimetype), (413, "text/html"))
+        self.assertIn("홈으로 돌아가기", html_413.data.decode("utf-8"))
+        api_413 = big_client.post("/assistant", data={"message": oversized})
+        self.assertEqual((api_413.status_code, api_413.mimetype), (413, "application/json"))
+        self.assertIn("message", api_413.json)
+
+
+    def test_round3_demo_isolation_on_login_expiry_comma_claims_and_sample_badge(self):
+        # 1) Comma-formatted & shorthand activity counts are caught; limit captions ("최대 100건", "100건 중") are allowed
+        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1}
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("최근 활동 999건, 검색 성공: 1,000건, 실패 1건입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("활동 4건, 검색 성공: 1,000건, 실패 1건입니다.", stats)
+        demo_mod.review_report_claims("최근 활동 100건 중 활동 4건, 검색 성공: 2건, 실패 1건입니다. (최대 100건)", stats)
+
+        # 2) /demo/admin labels report panel as fixed sample (not live Gemini run)
+        demo_admin_html = self.client.get("/demo/admin").data.decode("utf-8")
+        self.assertIn("체험용 샘플", demo_admin_html)
+        self.assertNotIn('<span class="count">Gemini 분석</span>', demo_admin_html)
+
+        # 3) Demo chat history & demo_favorites do NOT leak into authenticated session on login
+        with self.client.session_transaction() as session:
+            session["parking_form_token"] = "csrf"
+        self.client.post("/demo/mode", data={"form_token": "csrf", "action": "start"})
+        self.client.get("/")
+        demo_sid = self._session_cookie()
+        with self.client.session_transaction() as session:
+            demo_csrf = session["parking_form_token"]
+        self.client.post("/assistant", data={"form_token": demo_csrf, "message": "demo-only-secret-marker"})
+        with self.app.app_context():
+            with closing(demo_mod._demo_favorites_db()) as db:
+                self.assertGreater(db.execute("SELECT COUNT(*) FROM demo_favorites WHERE sid = ?", (demo_sid,)).fetchone()[0], 0)
+        with (
+            patch("parking_demo.store.call", return_value={"access_token": "real-tok", "refresh_token": "real-ref"}),
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.record"),
+        ):
+            logged_in = self.client.post("/account/login", data={"form_token": demo_csrf, "username": "user@example.test", "password": "password123"})
+        self.assertEqual(logged_in.status_code, 303)
+        with self.client.session_transaction() as session:
+            self.assertEqual(session.get("assistant_history", []), [])
+            self.assertTrue(session.get("reset_chat_storage"))
+        with self.app.app_context():
+            with closing(demo_mod._demo_favorites_db()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM demo_favorites WHERE sid = ?", (demo_sid,)).fetchone()[0], 0)
+
+        # 4) Session expiry cleanup also prunes orphaned demo_favorites rows
+        c2 = self.app.test_client()
+        with c2.session_transaction() as session:
+            session["parking_form_token"] = "csrf2"
+        c2.post("/demo/mode", data={"form_token": "csrf2", "action": "start"})
+        exp_sid = c2.get_cookie("session").value
+        with self.app.app_context():
+            with closing(self.app.session_interface.db(self.app)) as db, db:
+                db.execute("UPDATE sessions SET expires = 1 WHERE sid = ?", (exp_sid,))
+            self.app.session_interface._last_cleanup.clear()
+        self.app.test_client().get("/")
+        with self.app.app_context():
+            with closing(demo_mod._demo_favorites_db()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM demo_favorites WHERE sid = ?", (exp_sid,)).fetchone()[0], 0)
+
+
+    def test_round4_cleanup_tx_seed_preserve_smtputf8_demo_chat_key_and_limit_wording(self):
+        # 1) Existing valid session + forced cleanup must return 200 (no nested BEGIN IMMEDIATE 500)
+        self.client.get("/")
+        self.app.session_interface._last_cleanup.clear()
+        self.assertEqual(self.client.get("/").status_code, 200)
+
+        # 2) Forced cleanup during POST /demo/mode start AND from another concurrent request preserves seeded demo_favorites
+        c = self.app.test_client()
+        with c.session_transaction() as session:
+            session["parking_form_token"] = "csrf-clean"
+        self.app.session_interface._last_cleanup.clear()
+        res = c.post("/demo/mode", data={"form_token": "csrf-clean", "action": "start"})
+        self.assertEqual(res.status_code, 303)
+        favs = c.get("/favorites").json["favorites"]
+        self.assertEqual(len(favs), 1)
+        self.assertIn("체험 예시", favs[0]["name"])
+        # Cross-request cleanup after seed commit and before demo session save must not drop the seed
+        with self.app.app_context():
+            from server_session import ServerSession
+            racing = ServerSession(new=True)
+            racing.rotate()
+            demo_mod._seed_demo_favorites(racing.sid)
+            racing["demo_mode"] = True
+            self.app.session_interface._last_cleanup.clear()
+            self.app.test_client().get("/")
+            self.app.session_interface.save_session(self.app, racing, self.app.response_class("ok"))
+            with closing(demo_mod._demo_favorites_db()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM demo_favorites WHERE sid = ?", (racing.sid,)).fetchone()[0], 1)
+
+        # 3) Demo chat widget uses isolated parking-chat-demo-v1 & v2 keys and removes legacy parking-chat-v1
+        demo_html = c.get("/").data.decode("utf-8")
+        self.assertIn("const isDemoMode = true;", demo_html)
+        self.assertIn("parking-chat-demo-v1", demo_html)
+        normal_html = self.app.test_client().get("/").data.decode("utf-8")
+        self.assertIn("const isDemoMode = false;", normal_html)
+        self.assertIn("parking-chat-v2", normal_html)
+        self.assertIn("sessionStorage.removeItem('parking-chat-v1');", normal_html)
+        self.assertIn("if (!isDemoMode) sessionStorage.removeItem('parking-chat-demo-v1');", normal_html)
+
+        # 4) SMTPUTF8 non-ASCII recipient succeeds when advertised; UnicodeEncodeError in auth or pre-DATA raises MailConfigError
+        from email.message import EmailMessage
+        utf8_msg = EmailMessage()
+        utf8_msg["From"] = Address(addr_spec="s@example.test")
+        utf8_msg["To"] = Address(addr_spec="r@예시.test")
+        utf8_msg["Subject"] = "유료 전환"
+        utf8_msg.set_content("안내")
+
+        smtp_utf8 = smtplib.SMTP()
+        smtp_utf8.ehlo_resp = b"OK"
+        smtp_utf8.does_esmtp = True
+        smtp_utf8.esmtp_features = {"smtputf8": "", "8bitmime": ""}
+        smtp_utf8.getreply = lambda: (250, b"OK")
+        smtp_utf8.send = lambda data: data.encode(smtp_utf8.command_encoding) if isinstance(data, str) else None
+        smtp_utf8.data = lambda _raw: (250, b"OK")
+        with patch("parking_fee_mail.authenticate_gmail", return_value=smtp_utf8):
+            parking_fee_mail.deliver_gmail(Address(addr_spec="s@example.test"), "pw", utf8_msg)
+        self.assertEqual(smtp_utf8.command_encoding, "ascii")
+
+        smtp_ascii = smtplib.SMTP()
+        smtp_ascii.ehlo_resp = b"OK"
+        smtp_ascii.does_esmtp = True
+        smtp_ascii.esmtp_features = {}
+        smtp_ascii.getreply = lambda: (250, b"OK")
+        smtp_ascii.send = lambda data: data.encode(smtp_ascii.command_encoding) if isinstance(data, str) else None
+        with patch("parking_fee_mail.authenticate_gmail", return_value=smtp_ascii):
+            with self.assertRaises(parking_fee_mail.PreSendDeliveryError):
+                parking_fee_mail.deliver_gmail(Address(addr_spec="s@example.test"), "pw", utf8_msg)
+
+        class AuthUnicodeFail:
+            def login(self, _user, _pw):
+                raise UnicodeEncodeError("ascii", "예시", 0, 1, "ordinal not in range")
+
+            def close(self):
+                pass
+
+        with patch("parking_fee_mail.open_gmail", return_value=AuthUnicodeFail()):
+            with self.assertRaises(parking_fee_mail.MailConfigError):
+                parking_fee_mail.authenticate_gmail(Address(addr_spec="sender@예시.test"), "pw")
+
+        # 5) Report review allows "활동 최대 100건" limit wording while still rejecting "한도 내에서 99건" and wrong counts
+        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1}
+        demo_mod.review_report_claims("활동 최대 100건, 보안 기록 50건을 사용합니다. 활동 4건, 검색 성공 2건, 실패 1건.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("활동 최대 100건 기준 활동 9건입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("활동 기록은 한도 내에서 99건입니다.", stats)
+
 
 if __name__ == "__main__":
     unittest.main()

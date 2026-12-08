@@ -4,6 +4,8 @@ from contextlib import closing
 from email.errors import HeaderParseError
 from email.headerregistry import Address
 from email.message import EmailMessage
+from email import policy as email_policy
+from email.utils import getaddresses
 from getpass import getpass
 import os
 from pathlib import Path
@@ -116,7 +118,7 @@ def authenticate_gmail(sender, password):
                     hint = "Google 계정의 보안 설정과 앱 비밀번호 사용 가능 여부를 확인해 주세요."
                 raise MailConfigError(f"Gmail이 인증을 거절했어요 (SMTP {error.smtp_code}, {port}번). {hint}") from None
             failures.append(f"{port}번 인증 · {network_error(error)}")
-        except (OSError, smtplib.SMTPException) as error:
+        except (OSError, smtplib.SMTPException, UnicodeEncodeError) as error:
             smtp.close()
             failures.append(f"{port}번 인증 · {network_error(error)}")
         else:
@@ -155,9 +157,47 @@ def send_gmail(sender, password, recipient, changes):
     deliver_gmail(sender, password, message)
 
 
+class PreSendDeliveryError(MailConfigError):
+    """Raised when Gmail connection/auth fails before SMTP DATA transmission."""
+
+
 def deliver_gmail(sender, password, message):
-    with closing(authenticate_gmail(sender, password)) as smtp:
-        smtp.send_message(message)
+    recipients = [addr for _, addr in getaddresses(message.get_all("To", [])) if addr]
+    if not recipients:
+        raise PreSendDeliveryError("전송할 수신자 이메일 주소가 없습니다.")
+    needs_utf8 = any(not addr.isascii() for addr in (sender.addr_spec, *recipients))
+    raw_bytes = message.as_bytes(policy=email_policy.SMTPUTF8 if needs_utf8 else email_policy.SMTP)
+    smtp = authenticate_gmail(sender, password)
+    with closing(smtp):
+        prev_encoding = getattr(smtp, "command_encoding", "ascii")
+        try:
+            code, _ = smtp.noop()
+            if code != 250:
+                raise PreSendDeliveryError(f"전송 전 연결 확인 실패 (SMTP {code})")
+            smtp.ehlo_or_helo_if_needed()
+            mail_options = []
+            if needs_utf8:
+                if not smtp.has_extn("smtputf8"):
+                    raise PreSendDeliveryError("SMTP 서버가 비ASCII 이메일 주소(SMTPUTF8)를 지원하지 않습니다.")
+                mail_options.append("SMTPUTF8")
+                smtp.command_encoding = "utf-8"
+            code, _ = smtp.mail(sender.addr_spec, options=mail_options)
+            if code != 250:
+                raise PreSendDeliveryError(f"전송 전 MAIL FROM 실패 (SMTP {code})")
+            for recipient in recipients:
+                code, _ = smtp.rcpt(recipient)
+                if code not in (250, 251):
+                    raise PreSendDeliveryError(f"전송 전 RCPT TO 실패 (SMTP {code})")
+        except PreSendDeliveryError:
+            raise
+        except (OSError, smtplib.SMTPException, UnicodeEncodeError) as error:
+            raise PreSendDeliveryError(f"전송 전 단계 오류 · {network_error(error)}") from None
+        try:
+            code, resp = smtp.data(raw_bytes)
+        finally:
+            smtp.command_encoding = prev_encoding
+        if code != 250:
+            raise smtplib.SMTPDataError(code, resp)
 
 
 def send_test_mail(owner_id, sender, password):
@@ -190,11 +230,14 @@ def ensure_state_schema(db):
         user_id TEXT NOT NULL,
         place_key TEXT NOT NULL,
         status TEXT NOT NULL DEFAULT 'sent',
+        last_error TEXT NOT NULL DEFAULT '',
         PRIMARY KEY (user_id, place_key)
     )""")
     columns = {row[1] for row in db.execute("PRAGMA table_info(paid_notice)")}
     if "status" not in columns:
         db.execute("ALTER TABLE paid_notice ADD COLUMN status TEXT NOT NULL DEFAULT 'sent'")
+    if "last_error" not in columns:
+        db.execute("ALTER TABLE paid_notice ADD COLUMN last_error TEXT NOT NULL DEFAULT ''")
     db.commit()
 
 
@@ -258,11 +301,12 @@ def check_subscriptions(sender, password, *, dry_run=False, state_path=STATE_DB)
 def check_member(db, user_id, recipient, favorites, index, sender, password, dry_run):
     # Separate short DB transactions from network I/O so SMTP never holds a SQLite write lock.
     rows = db.execute("SELECT place_key, status FROM paid_notice WHERE user_id = ?", (user_id,)).fetchall()
-    notified = {place_key for place_key, _ in rows}
+    notified = {place_key for place_key, status in rows if status in ("sent", "pending")}
+    tracked = {place_key for place_key, _ in rows}
     changes, confirmed_free = [], []
     for lot in favorites:
         state, date = favorite_fee_status(lot, index)
-        if state == "free" and lot["place_key"] in notified:
+        if state == "free" and lot["place_key"] in tracked:
             confirmed_free.append((user_id, lot["place_key"]))
         elif state == "paid" and lot["place_key"] not in notified:
             changes.append((lot, date))
@@ -280,13 +324,14 @@ def check_member(db, user_id, recipient, favorites, index, sender, password, dry
     claimed = []
     with db:
         db.execute("BEGIN IMMEDIATE")
-        existing = {row[0] for row in db.execute(
-            "SELECT place_key FROM paid_notice WHERE user_id = ?", (user_id,)
+        active = {row[0] for row in db.execute(
+            "SELECT place_key FROM paid_notice WHERE user_id = ? AND status IN ('sent', 'pending')", (user_id,)
         )}
-        claimed = [(lot, date) for lot, date in changes if lot["place_key"] not in existing]
+        claimed = [(lot, date) for lot, date in changes if lot["place_key"] not in active]
         if claimed:
             db.executemany(
-                "INSERT INTO paid_notice (user_id, place_key, status) VALUES (?, ?, 'pending')",
+                "INSERT INTO paid_notice (user_id, place_key, status, last_error) VALUES (?, ?, 'pending', '') "
+                "ON CONFLICT(user_id, place_key) DO UPDATE SET status = 'pending', last_error = ''",
                 ((user_id, lot["place_key"]) for lot, _ in claimed),
             )
         elif confirmed_free:
@@ -298,29 +343,28 @@ def check_member(db, user_id, recipient, favorites, index, sender, password, dry
         return 0
     try:
         send_gmail(sender, password, recipient, claimed)
-    except (MailConfigError, smtplib.SMTPHeloError, smtplib.SMTPRecipientsRefused, smtplib.SMTPSenderRefused):
-        # Definitely not accepted by Gmail; release pending rows so the next run can retry.
+    except (
+        MailConfigError,
+        smtplib.SMTPHeloError,
+        smtplib.SMTPRecipientsRefused,
+        smtplib.SMTPSenderRefused,
+        smtplib.SMTPDataError,
+    ) as error:
+        # Explicitly rejected by Gmail (4xx or 5xx); record failure reason and allow retry on next run.
+        reason = network_error(error)[:120]
         with db:
             db.execute("BEGIN IMMEDIATE")
             db.executemany(
-                "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ? AND status = 'pending'",
-                ((user_id, lot["place_key"]) for lot, _ in claimed),
+                "UPDATE paid_notice SET status = 'failed', last_error = ? "
+                "WHERE user_id = ? AND place_key = ? AND status = 'pending'",
+                ((reason, user_id, lot["place_key"]) for lot, _ in claimed),
             )
-        raise
-    except smtplib.SMTPDataError as error:
-        if 400 <= error.smtp_code < 500:
-            with db:
-                db.execute("BEGIN IMMEDIATE")
-                db.executemany(
-                    "DELETE FROM paid_notice WHERE user_id = ? AND place_key = ? AND status = 'pending'",
-                    ((user_id, lot["place_key"]) for lot, _ in claimed),
-                )
         raise
     # If an ambiguous transport error occurred during send_message, leave rows 'pending' to prevent duplicates.
     with db:
         db.execute("BEGIN IMMEDIATE")
         db.executemany(
-            "UPDATE paid_notice SET status = 'sent' WHERE user_id = ? AND place_key = ?",
+            "UPDATE paid_notice SET status = 'sent', last_error = '' WHERE user_id = ? AND place_key = ?",
             ((user_id, lot["place_key"]) for lot, _ in claimed),
         )
         if confirmed_free:
