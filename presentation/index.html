@@ -668,6 +668,45 @@
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     }
     .live-banner.is-visible { display: inline-flex; }
+    .ctrl-broadcast { background: #059669 !important; color: #ffffff !important; }
+    .ctrl-broadcast.is-live { background: #dc2626 !important; color: #ffffff !important; }
+    .viewer-home-pill {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 35;
+      display: none;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f0faf6;
+      font: 700 12.5px/1 var(--font);
+      text-decoration: none;
+      backdrop-filter: blur(8px);
+    }
+    .viewer-home-pill.is-visible { display: inline-block; }
+    body.is-viewer-only .controls,
+    body.is-viewer-only .script-box,
+    body.is-viewer-only .shot-replace,
+    body.is-viewer-only .shot-pick-btn,
+    body.is-viewer-only .shot-status,
+    body.is-viewer-only .flow-actions-ppt { display: none !important; }
+    body.is-viewer-only .viewport { padding: 10px; }
+    @media (max-width: 760px) {
+      .controls {
+        width: calc(100vw - 16px);
+        max-width: 560px;
+        flex-wrap: wrap;
+        justify-content: center;
+        border-radius: 18px;
+        padding: 8px 10px;
+        gap: 6px;
+      }
+      .ctrl-btn { padding: 9px 11px; font-size: 12.5px; }
+      .ctrl-sep { display: none; }
+      .viewport { padding-bottom: 108px; }
+    }
 
     /* Presenter Script Box */
     .script-box {
@@ -1057,7 +1096,8 @@
     <p id="script-body"></p>
   </aside>
 
-  <nav class="controls" aria-label="발표 조작">
+  <nav class="controls" id="controls" aria-label="발표 조작">
+    <button type="button" class="ctrl-btn ctrl-broadcast" id="broadcast-btn" style="display:none;">▶ 발표 ON</button>
     <button type="button" class="ctrl-btn" id="prev-btn">◀ 이전</button>
     <span class="ctrl-count" id="counter">1 / 6</span>
     <button type="button" class="ctrl-btn" id="next-btn">다음 ▶</button>
@@ -1068,6 +1108,7 @@
     <button type="button" class="ctrl-btn" id="fs-btn" title="단축키 F">전체화면</button>
     <a class="ctrl-btn" id="home-link" href="/?stay=1" style="text-decoration:none;display:none;">홈으로</a>
   </nav>
+  <a class="viewer-home-pill" id="viewer-home-pill" href="/?stay=1">← 홈페이지로</a>
 
   <script>
     (() => {
@@ -1088,11 +1129,59 @@
       const fsBtn = document.getElementById('fs-btn');
       const picker = document.getElementById('shot-picker');
 
+      const pitchCfg = window.__PITCH_CONFIG__ || null;
+      const isHostedPitch = window.location.protocol.startsWith('http') && window.location.pathname.startsWith('/pitch');
+      const isAdminPitch = isHostedPitch ? Boolean(pitchCfg && pitchCfg.isAdmin) : true;
+      const broadcastBtn = document.getElementById('broadcast-btn');
+      const liveBanner = document.getElementById('live-banner');
+      const viewerHomePill = document.getElementById('viewer-home-pill');
+      let broadcastActive = Boolean(pitchCfg && pitchCfg.state && pitchCfg.state.active);
+      let suppressSyncUntil = 0;
+
+      if (!isAdminPitch) {
+        document.body.classList.add('is-viewer-only');
+      }
+
+      function renderBroadcastBtn() {
+        if (!broadcastBtn) return;
+        if (!isHostedPitch || !isAdminPitch) {
+          broadcastBtn.style.display = 'none';
+          return;
+        }
+        broadcastBtn.style.display = 'inline-block';
+        broadcastBtn.classList.toggle('is-live', broadcastActive);
+        broadcastBtn.textContent = broadcastActive ? '🔴 발표 ON (끄기)' : '▶ 발표 켜기';
+      }
+
+      async function pushAdminControl(payload) {
+        if (!isHostedPitch || !isAdminPitch || !pitchCfg || !pitchCfg.csrfToken) return;
+        suppressSyncUntil = Date.now() + 2000;
+        const body = new FormData();
+        body.set('form_token', pitchCfg.csrfToken);
+        Object.entries(payload).forEach(([k, v]) => body.set(k, String(v)));
+        try {
+          const res = await fetch(pitchCfg.controlUrl || '/admin/presentation', {
+            method: 'POST',
+            body,
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
+          });
+          if (res.ok) {
+            const st = await res.json();
+            broadcastActive = Boolean(st.active);
+            renderBroadcastBtn();
+            if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
+          }
+        } catch (_) {}
+      }
+
       // Exact proportional 1280x720 scaling so text never clips on any screen size
       let currentScale = 1;
       function fitSlide() {
-        const availW = Math.max(1, viewport.clientWidth - 36);
-        const availH = Math.max(1, viewport.clientHeight - 70);
+        const isViewer = document.body.classList.contains('is-viewer-only');
+        const bottomReserve = isViewer ? 20 : (window.innerWidth <= 760 ? 116 : 70);
+        const availW = Math.max(1, viewport.clientWidth - (isViewer ? 20 : 36));
+        const availH = Math.max(1, viewport.clientHeight - bottomReserve);
         currentScale = Math.min(availW / 1280, availH / 720);
         deck.style.transform = `scale(${currentScale})`;
         scaleBox.style.width = `${Math.round(1280 * currentScale)}px`;
@@ -1236,21 +1325,40 @@
         requestAnimationFrame(drawFlowWires);
       }
 
-      fTabs.forEach((btn) => btn.addEventListener('click', () => { stopFlowPlay(); fSc = btn.dataset.fsc; fStep = 0; renderFlow(); }));
-      fPrev.addEventListener('click', () => { stopFlowPlay(); if (fStep > 0) { fStep -= 1; renderFlow(); } });
-      fNext.addEventListener('click', () => { stopFlowPlay(); if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); } });
+      function syncFlowToServer() {
+        if (isHostedPitch && isAdminPitch) {
+          pushAdminControl({ action: 'flow', flow_scenario: fSc, flow_step: fStep });
+        }
+      }
+
+      fTabs.forEach((btn) => btn.addEventListener('click', () => {
+        if (!isAdminPitch && broadcastActive) return;
+        stopFlowPlay();
+        fSc = btn.dataset.fsc;
+        fStep = 0;
+        renderFlow();
+        syncFlowToServer();
+      }));
+      fPrev.addEventListener('click', () => {
+        stopFlowPlay();
+        if (fStep > 0) { fStep -= 1; renderFlow(); syncFlowToServer(); }
+      });
+      fNext.addEventListener('click', () => {
+        stopFlowPlay();
+        if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); syncFlowToServer(); }
+      });
       fPlay.addEventListener('click', () => {
         if (fTimer) { stopFlowPlay(); return; }
-        if (fStep >= flowScenarios[fSc].length - 1) { fStep = 0; renderFlow(); }
+        if (fStep >= flowScenarios[fSc].length - 1) { fStep = 0; renderFlow(); syncFlowToServer(); }
         fPlay.textContent = '⏸ 멈춤';
         fTimer = setInterval(() => {
-          if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); }
+          if (fStep < flowScenarios[fSc].length - 1) { fStep += 1; renderFlow(); syncFlowToServer(); }
           else stopFlowPlay();
         }, 1700);
       });
 
       let index = 0;
-      function go(next) {
+      function go(next, fromRemote = false) {
         index = Math.max(0, Math.min(slides.length - 1, next));
         if (index !== 1) stopFlowPlay();
         slides.forEach((s, i) => s.classList.toggle('is-active', i === index));
@@ -1260,7 +1368,17 @@
         scriptTitle.textContent = `${index + 1}장 발표 대본`;
         scriptBody.textContent = scripts[index];
         if (index === 1) renderFlow();
+        if (!fromRemote && isHostedPitch && isAdminPitch) {
+          pushAdminControl({ action: 'goto', slide: index });
+        }
       }
+      if (broadcastBtn) {
+        broadcastBtn.addEventListener('click', () => {
+          if (broadcastActive) pushAdminControl({ action: 'stop' });
+          else pushAdminControl({ action: 'start', slide: index });
+        });
+      }
+      renderBroadcastBtn();
       fitSlide();
       prevBtn.addEventListener('click', () => go(index - 1));
       nextBtn.addEventListener('click', () => go(index + 1));
@@ -1321,10 +1439,8 @@
         reader.readAsDataURL(file);
       }
 
-      const isHostedPitch = window.location.protocol.startsWith('http') && window.location.pathname.startsWith('/pitch');
       const homeLink = document.getElementById('home-link');
-      const liveBanner = document.getElementById('live-banner');
-      if (isHostedPitch && homeLink) homeLink.style.display = 'inline-block';
+      if (isHostedPitch && isAdminPitch && homeLink) homeLink.style.display = 'inline-block';
       document.querySelectorAll('.shot-zone').forEach((zone) => {
         let defaultSrc = zone.dataset.default || '';
         if (isHostedPitch && defaultSrc.startsWith('img/')) {
@@ -1332,7 +1448,9 @@
           zone.dataset.default = defaultSrc;
         }
         let saved = null;
-        try { saved = localStorage.getItem('ppt-' + zone.dataset.slot); } catch (_) {}
+        if (isAdminPitch) {
+          try { saved = localStorage.getItem('ppt-' + zone.dataset.slot); } catch (_) {}
+        }
         if (saved) applyImage(zone, saved, false);
         else if (defaultSrc) applyImage(zone, defaultSrc, false);
 
@@ -1387,53 +1505,67 @@
         renderTimer();
       });
 
-      // Global shortcuts: respect Ctrl/Cmd/Alt, text inputs, and Space on focused buttons
+      // Global shortcuts: admin/local presenter only (viewers can still use arrows when not in live broadcast)
       window.addEventListener('keydown', (e) => {
         if (e.ctrlKey || e.metaKey || e.altKey) return;
         const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         const isActionControl = tag === 'BUTTON' || tag === 'A';
         if (e.key === ' ' && isActionControl) return;
+        if (!isAdminPitch && broadcastActive) return;
         if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(index + 1); }
         else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(index - 1); }
-        else if (e.key.toLowerCase() === 'n') toggleScript();
-        else if (e.key.toLowerCase() === 'f') fsBtn.click();
+        else if (isAdminPitch && e.key.toLowerCase() === 'n') toggleScript();
+        else if (isAdminPitch && e.key.toLowerCase() === 'f') fsBtn.click();
         else if (e.key >= '1' && e.key <= '6') go(Number(e.key) - 1);
       });
 
       if (isHostedPitch) {
         const fromLiveRedirect = new URLSearchParams(window.location.search).get('live') === '1';
         let wasBroadcastActive = false;
-        let lastSyncedSlide = -1;
+        let lastSyncedKey = '';
+        const applyRemoteState = (st) => {
+          broadcastActive = Boolean(st.active);
+          renderBroadcastBtn();
+          if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
+          if (viewerHomePill) viewerHomePill.classList.toggle('is-visible', !isAdminPitch && !broadcastActive);
+          if (Date.now() < suppressSyncUntil) return;
+          if (broadcastActive) {
+            wasBroadcastActive = true;
+            const key = `${st.slide}:${st.flow_scenario}:${st.flow_step}`;
+            if (key !== lastSyncedKey) {
+              lastSyncedKey = key;
+              if (st.flow_scenario && flowScenarios[st.flow_scenario]) {
+                fSc = st.flow_scenario;
+                fStep = Math.max(0, Math.min(flowScenarios[fSc].length - 1, Number(st.flow_step) || 0));
+              }
+              if (Number.isInteger(st.slide)) go(st.slide, true);
+              if (index === 1) renderFlow();
+            }
+          } else if (wasBroadcastActive) {
+            wasBroadcastActive = false;
+            lastSyncedKey = '';
+            if (!isAdminPitch && fromLiveRedirect) window.location.assign('/');
+          }
+        };
+        if (pitchCfg && pitchCfg.state) applyRemoteState(pitchCfg.state);
         const syncPresentation = async () => {
           if (document.hidden) return;
           try {
-            const res = await fetch('/presentation/status', { cache: 'no-store' });
+            const res = await fetch((pitchCfg && pitchCfg.statusUrl) || '/presentation/status', { cache: 'no-store' });
             if (!res.ok) return;
-            const st = await res.json();
-            if (liveBanner) liveBanner.classList.toggle('is-visible', Boolean(st.active));
-            if (st.active) {
-              wasBroadcastActive = true;
-              if (Number.isInteger(st.slide) && st.slide !== lastSyncedSlide) {
-                lastSyncedSlide = st.slide;
-                go(st.slide);
-              }
-            } else if (wasBroadcastActive) {
-              wasBroadcastActive = false;
-              lastSyncedSlide = -1;
-              if (fromLiveRedirect) window.location.assign('/');
-            }
+            applyRemoteState(await res.json());
           } catch (_) {}
         };
         syncPresentation();
-        setInterval(syncPresentation, 3000);
+        setInterval(syncPresentation, isAdminPitch ? 3000 : 1200);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresentation(); });
       }
       window.addEventListener('beforeprint', () => {
         stopFlowPlay();
         renderFlow();
       });
-      go(0);
+      go(pitchCfg && pitchCfg.state && pitchCfg.state.active ? pitchCfg.state.slide : 0, true);
       renderTimer();
     })();
   </script>

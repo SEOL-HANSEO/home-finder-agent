@@ -1475,6 +1475,7 @@ def assistant():
 
 PRESENTATION_DIR = Path(__file__).resolve().parent / "presentation"
 PRESENTATION_SLIDES = 6
+PRESENTATION_SCENARIOS = frozenset({"search", "map", "account", "email"})
 PRESENTATION_IMAGES = frozenset({
     "01_home_search.png",
     "02_demo_mode_features.png",
@@ -1488,27 +1489,59 @@ def _presentation_db():
         id INTEGER PRIMARY KEY CHECK (id = 1),
         active INTEGER NOT NULL DEFAULT 0,
         slide INTEGER NOT NULL DEFAULT 0,
+        flow_scenario TEXT NOT NULL DEFAULT 'search',
+        flow_step INTEGER NOT NULL DEFAULT 0,
         updated_at REAL NOT NULL DEFAULT 0
     )""")
+    for col_sql in (
+        "ALTER TABLE presentation_state ADD COLUMN flow_scenario TEXT NOT NULL DEFAULT 'search'",
+        "ALTER TABLE presentation_state ADD COLUMN flow_step INTEGER NOT NULL DEFAULT 0",
+    ):
+        try:
+            db.execute(col_sql)
+        except Exception:
+            pass
     return db
 
 
 def get_presentation_state():
     with closing(_presentation_db()) as db:
-        row = db.execute("SELECT active, slide, updated_at FROM presentation_state WHERE id = 1").fetchone()
+        row = db.execute(
+            "SELECT active, slide, flow_scenario, flow_step, updated_at FROM presentation_state WHERE id = 1"
+        ).fetchone()
     if not row:
-        return {"active": False, "slide": 0, "total_slides": PRESENTATION_SLIDES, "updated_at": 0.0}
+        return {
+            "active": False,
+            "slide": 0,
+            "total_slides": PRESENTATION_SLIDES,
+            "flow_scenario": "search",
+            "flow_step": 0,
+            "updated_at": 0.0,
+        }
     slide = max(0, min(PRESENTATION_SLIDES - 1, int(row[1])))
-    return {"active": bool(row[0]), "slide": slide, "total_slides": PRESENTATION_SLIDES, "updated_at": float(row[2])}
+    scenario = row[2] if row[2] in PRESENTATION_SCENARIOS else "search"
+    flow_step = max(0, min(5, int(row[3])))
+    return {
+        "active": bool(row[0]),
+        "slide": slide,
+        "total_slides": PRESENTATION_SLIDES,
+        "flow_scenario": scenario,
+        "flow_step": flow_step,
+        "updated_at": float(row[4]),
+    }
 
 
-def set_presentation_state(active=None, slide=None, step=None):
+def set_presentation_state(active=None, slide=None, step=None, flow_scenario=None, flow_step=None):
     now_ts = datetime.now(timezone.utc).timestamp()
     with closing(_presentation_db()) as db:
         db.execute("BEGIN IMMEDIATE")
-        row = db.execute("SELECT active, slide FROM presentation_state WHERE id = 1").fetchone()
+        row = db.execute(
+            "SELECT active, slide, flow_scenario, flow_step FROM presentation_state WHERE id = 1"
+        ).fetchone()
         cur_active = bool(row[0]) if row else False
         cur_slide = int(row[1]) if row else 0
+        cur_scenario = row[2] if (row and row[2] in PRESENTATION_SCENARIOS) else "search"
+        cur_fstep = int(row[3]) if row else 0
         next_active = cur_active if active is None else bool(active)
         if slide is not None:
             next_slide = max(0, min(PRESENTATION_SLIDES - 1, int(slide)))
@@ -1516,21 +1549,52 @@ def set_presentation_state(active=None, slide=None, step=None):
             next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide + int(step)))
         else:
             next_slide = max(0, min(PRESENTATION_SLIDES - 1, cur_slide))
+        next_scenario = flow_scenario if flow_scenario in PRESENTATION_SCENARIOS else cur_scenario
+        next_fstep = max(0, min(5, int(flow_step))) if flow_step is not None else cur_fstep
         db.execute(
-            "INSERT INTO presentation_state (id, active, slide, updated_at) VALUES (1, ?, ?, ?) "
-            "ON CONFLICT(id) DO UPDATE SET active = excluded.active, slide = excluded.slide, updated_at = excluded.updated_at",
-            (1 if next_active else 0, next_slide, now_ts),
+            "INSERT INTO presentation_state (id, active, slide, flow_scenario, flow_step, updated_at) "
+            "VALUES (1, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET active = excluded.active, slide = excluded.slide, "
+            "flow_scenario = excluded.flow_scenario, flow_step = excluded.flow_step, updated_at = excluded.updated_at",
+            (1 if next_active else 0, next_slide, next_scenario, next_fstep, now_ts),
         )
         db.commit()
-    return {"active": next_active, "slide": next_slide, "total_slides": PRESENTATION_SLIDES, "updated_at": now_ts}
+    return {
+        "active": next_active,
+        "slide": next_slide,
+        "total_slides": PRESENTATION_SLIDES,
+        "flow_scenario": next_scenario,
+        "flow_step": next_fstep,
+        "updated_at": now_ts,
+    }
 
 
 @parking_demo.get("/pitch")
 @parking_demo.get("/pitch/")
 def pitch_deck():
-    if not (PRESENTATION_DIR / "index.html").is_file():
+    html_path = PRESENTATION_DIR / "index.html"
+    if not html_path.is_file():
         abort(404, "발표 자료를 찾을 수 없습니다.")
-    return send_from_directory(PRESENTATION_DIR, "index.html", mimetype="text/html; charset=utf-8", max_age=0)
+    is_pitch_admin = False
+    user = current_user()
+    if user:
+        try:
+            is_pitch_admin = bool(store.is_admin(session["access_token"]))
+        except store.SupabaseError:
+            is_pitch_admin = False
+    cfg = {
+        "isAdmin": is_pitch_admin,
+        "csrfToken": form_token() if is_pitch_admin else "",
+        "controlUrl": url_for(".control_presentation"),
+        "statusUrl": url_for(".presentation_status"),
+        "state": get_presentation_state(),
+    }
+    html = html_path.read_text(encoding="utf-8")
+    inject = f"<script>window.__PITCH_CONFIG__ = {json.dumps(cfg, ensure_ascii=False)};</script>\n</head>"
+    html = html.replace("</head>", inject, 1)
+    response = current_app.response_class(html, mimetype="text/html; charset=utf-8")
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @parking_demo.get("/pitch/img/<filename>")
@@ -1577,6 +1641,12 @@ def control_presentation():
         if not slide_raw.isdigit():
             abort(400, "올바른 슬라이드 번호를 선택해 주세요.")
         state = set_presentation_state(slide=int(slide_raw))
+    elif action == "flow":
+        sc = request.form.get("flow_scenario", "").strip()
+        fstep_raw = request.form.get("flow_step", "").strip()
+        if sc not in PRESENTATION_SCENARIOS or not fstep_raw.isdigit():
+            abort(400, "올바른 작동 방식 단계 요청이 아닙니다.")
+        state = set_presentation_state(flow_scenario=sc, flow_step=int(fstep_raw))
     else:
         abort(400, "올바른 발표 제어 요청이 아닙니다.")
     wants_json = request.headers.get("X-Requested-With") == "fetch" or (

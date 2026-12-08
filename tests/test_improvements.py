@@ -1080,11 +1080,19 @@ class JointReviewImprovementTests(unittest.TestCase):
             self.assertEqual((r_goto.status_code, r_goto.json["slide"]), (200, 4))
             r_prev = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "prev"}, headers=hdr)
             self.assertEqual((r_prev.status_code, r_prev.json["slide"]), (200, 3))
+            r_flow = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "flow", "flow_scenario": "map", "flow_step": "2"}, headers=hdr)
+            self.assertEqual((r_flow.status_code, r_flow.json["flow_scenario"], r_flow.json["flow_step"]), (200, "map", 2))
+            self.assertEqual(self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "flow", "flow_scenario": "bad", "flow_step": "0"}, headers=hdr).status_code, 400)
+            admin_pitch = self.client.get("/pitch").data.decode("utf-8")
+            self.assertIn('"isAdmin": true', admin_pitch)
             live_st = self.client.get("/presentation/status").json
-            self.assertEqual((live_st["active"], live_st["slide"]), (True, 3))
+            self.assertEqual((live_st["active"], live_st["slide"], live_st["flow_scenario"], live_st["flow_step"]), (True, 3, "map", 2))
             r_stop = self.client.post("/admin/presentation", data={"form_token": "csrf", "action": "stop"}, headers=hdr)
             self.assertEqual((r_stop.status_code, r_stop.json["active"]), (200, False))
             self.assertFalse(self.client.get("/presentation/status").json["active"])
+        guest_pitch = self.app.test_client().get("/pitch").data.decode("utf-8")
+        self.assertIn('"isAdmin": false', guest_pitch)
+        self.assertIn('"csrfToken": ""', guest_pitch)
 
 
 if __name__ == "__main__":
