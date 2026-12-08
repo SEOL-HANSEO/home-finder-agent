@@ -65,10 +65,6 @@ codex -c "mcp_servers.free_parking.command=\"$parking_python\"" \
 
 공개 행 발췌에는 공공데이터포털의 [전국 표준데이터](https://www.data.go.kr/data/15012896/standard.do)에 공개된 죽바위 2-3, 죽전2구마을 주차장, 찬우물1과 [아산 지역 조회](https://www.data.go.kr/data/15012896/standard.do?colCondition=RDNMADR&searchKeyword1=%EC%B6%A9%EC%B2%AD%EB%82%A8%EB%8F%84+%EC%95%84%EC%82%B0%EC%8B%9C)의 배방읍 행정복지센터 부설주차장이 들어 있다. 기준일 범위는 2026-10-19~2026-11-04이다.
 
-## 화면 검토
+## 화면 반영
 
-로컬 검토본(`preview/index.html`)은 기존 홈페이지 템플릿을 가져와 「무료로 등록」과 「평일 운영」 표기를 함께 보여주는 검토본이다. 프로젝트 루트에서 아래 명령으로 검토본을 실행하고 브라우저에서 `http://127.0.0.1:5050`으로 접속한다.
-
-```sh
-../.venv/bin/python -B -m preview.serve
-```
+「무료로 등록」과 평일 운영시간(`평일 {시작}–{종료}`) 구분 표기는 실제 앱 템플릿(`templates/parking_demo.html`)에 반영되어 있으며, 로컬에서 Flask 앱(`python -B app.py`)을 실행하거나 `unittest`로 확인할 수 있다. *(초기 설계 시 사용한 `preview/`는 로컬 검토 전용으로 Git 저장소에는 포함하지 않았다.)*

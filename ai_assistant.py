@@ -7,7 +7,43 @@ from urllib.request import Request, urlopen
 from supabase_store import setting
 
 MODEL = "gemini-3.1-flash-lite"
+FALLBACK_MODELS = ("gemini-3.1-flash-lite-preview", "gemini-2.5-flash-lite", "gemini-2.5-flash")
 URL = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent"
+_active_model = None
+
+
+def _model_url(model_name):
+    if model_name == MODEL:
+        return URL
+    return f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+
+
+def _post_gemini(payload, *, timeout=25):
+    """Call Gemini v1beta generateContent; retry fallback model IDs only on HTTP 404."""
+    global _active_model
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    headers = {"Content-Type": "application/json", "x-goog-api-key": setting("GEMINI_API_KEY")}
+    candidates = [_active_model] if _active_model else []
+    for name in (MODEL, *FALLBACK_MODELS):
+        if name not in candidates:
+            candidates.append(name)
+    last_http_error = None
+    for idx, model_name in enumerate(candidates):
+        req = Request(_model_url(model_name), data=body, headers=headers, method="POST")
+        try:
+            with urlopen(req, timeout=timeout) as response:
+                data = json.load(response)
+            if idx > 0 or _active_model is not None:
+                _active_model = model_name
+            return data
+        except HTTPError as error:
+            if error.code == 404:
+                last_http_error = error
+                continue
+            raise
+    if last_http_error is not None:
+        raise last_http_error
+    raise AssistantError("AI 서비스에 연결하지 못했습니다.")
 SYSTEM = """당신은 한국의 무료 주차장 검색을 돕는 친절한 대화 도우미입니다.
 사용자가 목적지를 알려주고 검색을 원하면 action을 search로, 검색할 실제 지역이나 주소를 location에,
 원하는 유형을 place_type에 담으세요. 검색 위치가 모호하면 먼저 구체적인 위치를 질문하세요.
@@ -73,11 +109,8 @@ def admin_report(stats):
         "contents": [{"role": "user", "parts": [{"text": json.dumps(stats, ensure_ascii=False)}]}],
         "generationConfig": {"maxOutputTokens": 800},
     }
-    req = Request(URL, data=json.dumps(payload, ensure_ascii=False).encode(),
-                  headers={"Content-Type": "application/json", "x-goog-api-key": setting("GEMINI_API_KEY")}, method="POST")
     try:
-        with urlopen(req, timeout=20) as response:
-            data = json.load(response)
+        data = _post_gemini(payload, timeout=20)
         candidate = data["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError("Incomplete response")
@@ -104,11 +137,8 @@ def respond(message, history, places=None, authenticated=False):
         "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": SCHEMA,
                              "maxOutputTokens": 1024},
     }
-    req = Request(URL, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                  headers={"Content-Type": "application/json", "x-goog-api-key": setting("GEMINI_API_KEY")}, method="POST")
     try:
-        with urlopen(req, timeout=25) as response:
-            data = json.load(response)
+        data = _post_gemini(payload, timeout=25)
         block_reason = (data.get("promptFeedback") or {}).get("blockReason")
         if block_reason:
             raise SafetyBlockedError("AI 안전 필터가 요청을 차단했습니다.")
@@ -166,7 +196,7 @@ def respond(message, history, places=None, authenticated=False):
     except HTTPError as error:
         if error.code == 429:
             raise AssistantError("AI 무료 사용 한도에 도달했거나 요청이 많습니다. 잠시 후 다시 시도해 주세요.") from None
-        raise AssistantError("AI 서비스에 연결하지 못했습니다. 관리자에게 설정을 확인해 달라고 요청해 주세요.") from None
+        raise AssistantError("AI 서비스에 연결하지 못했습니다. 상단의 ‘테스트 모드’를 켜면 규칙 기반 체험 도우미를 바로 이용하실 수 있어요.") from None
     except (URLError, OSError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
         raise AssistantError("AI 응답을 받지 못했습니다. 잠시 후 다시 시도해 주세요.") from None
 
@@ -181,10 +211,8 @@ def select_favorite(message, places):
         "contents": [{"role": "user", "parts": [{"text": json.dumps({"request": message, "places": choices}, ensure_ascii=False)}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": {"type": "object", "properties": {"number": {"type": "integer"}}, "required": ["number"]}, "maxOutputTokens": 512},
     }
-    req = Request(URL, data=json.dumps(payload, ensure_ascii=False).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": setting("GEMINI_API_KEY")}, method="POST")
     try:
-        with urlopen(req, timeout=25) as response:
-            data = json.load(response)
+        data = _post_gemini(payload, timeout=25)
         candidate = data["candidates"][0]
         if candidate.get("finishReason") != "STOP":
             raise ValueError("Incomplete response")

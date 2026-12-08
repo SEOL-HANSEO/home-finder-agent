@@ -39,6 +39,8 @@ _pres_lock = threading.Lock()
 _pres_cache = {}  # instance_path -> state dict
 _admin_fast_cache = {}  # (sid, token_hash) -> expires_monotonic
 _admin_cache_epoch = 0
+_admin_report_lock = threading.Lock()
+_report_persist_cooldown = {}  # instance_path -> expires_monotonic
 
 
 class ReportReviewError(Exception):
@@ -64,18 +66,30 @@ def review_report_claims(draft_text, stats):
     """Reject reports that explicitly misstate verified Python counts."""
     num = r"(\d{1,3}(?:,\d{3})+|\d+)"
     checks = (
-        ("활동 기록", stats.get("activity_records"), rf"(?<!최대\s)활동(?:\s*기록)?([^\d\n]{{0,12}}){num}\s*건(?!\s*(?:중|까지|이내|상한))"),
-        ("검색 성공", stats.get("search_success"), rf"(?:검색\s*)?성공([^\d\n]{{0,12}}){num}\s*건"),
-        ("검색 실패", stats.get("search_failure"), rf"(?:검색\s*)?실패([^\d\n]{{0,12}}){num}\s*건"),
+        ("활동 기록", stats.get("activity_records"), rf"(?<!최대\s)활동(?:\s*기록)?([^\d\n]{{0,12}}){num}\s*[건회](?!\s*(?:중|까지|이내|상한))"),
+        ("검색 성공", stats.get("search_success"), rf"(?:검색\s*)?성공([^\d\n]{{0,12}}){num}\s*[건회]"),
+        ("검색 실패", stats.get("search_failure"), rf"(?:검색\s*)?실패([^\d\n]{{0,12}}){num}\s*[건회]"),
+        ("보안 분석", stats.get("security_reports"), rf"(?<!최대\s)보안\s*(?:분석|기록|경고|리포트)(?:\s*기록)?([^\d\n]{{0,12}}){num}\s*[건회](?!\s*(?:중|까지|이내|상한))"),
     )
     for label, expected, pattern in checks:
         if expected is None:
             continue
         for match in re.finditer(pattern, draft_text):
             between = match.group(1)
-            if re.search(r"(?:최대|상한)\s*$", between):
+            if re.search(r"(?:최대|상한|한도)\s*$", between):
+                continue
+            if label == "보안 분석" and re.search(r"(?:높음|차단|안전|위험)", between):
                 continue
             claimed = int(match.group(2).replace(",", ""))
+            if (
+                label == "보안 분석"
+                and match.group(0).startswith("보안 기록")
+                and between.strip() == ""
+                and match.group(0).endswith("건")
+                and claimed == stats.get("security_limit", 50)
+                and re.match(r"\s*[을를]\s*사용", draft_text[match.end():])
+            ):
+                continue
             if claimed != expected:
                 raise ReportReviewError(f"검토 실패 단계: 보고서의 {label} 수치({claimed}건)가 원본 집계({expected}건)와 다릅니다.")
 
@@ -141,6 +155,7 @@ def clear_login(user):
     history, search = session.get("assistant_history", []), session.get("search_view")
     session.clear()
     session.rotate()
+    form_token()
     if history:
         session["assistant_history"] = history
     if search:
@@ -317,7 +332,7 @@ def _demo_assistant_answer(message):
         return {"action": "save_preferences", "reply": "현재 검색을 기본으로 저장할게요.", "location": "", "place_type": "all"}
     if re.search(r"(관리자|대시보드)", text) and not re.search(r"(부여|추가|해제|회수|권한)", text):
         return {"action": "navigate", "reply": "체험 관리자 대시보드로 이동할게요.", "location": "", "place_type": "all", "page": "admin"}
-    if re.search(r"(로그\s*아웃|체험\s*종료)", text):
+    if re.search(r"(로그\s*아웃|(?:체험|테스트(?:\s*모드)?)\s*종료)", text) and not re.search(r"(방법|어떻게|알려|설명|궁금|\?)", text):
         return {"action": "logout", "reply": "테스트 모드를 종료할게요.", "location": "", "place_type": "all"}
     if re.search(r"(출처|공공데이터\s*링크)", text):
         return {"action": "open_source", "reply": "데이터 출처 링크예요.", "location": "", "place_type": "all"}
@@ -478,6 +493,7 @@ def current_user():
     history, search = session.get("assistant_history", []), session.get("search_view")
     session.clear()
     session.rotate()
+    form_token()
     if history:
         session["assistant_history"] = history
     if search:
@@ -520,6 +536,7 @@ def account(mode):
                     pending = None if was_demo else session.get("pending_favorite")
                     session.clear()
                     session.rotate()
+                    form_token()
                     if was_demo:
                         _clear_demo_favorites(old_sid)
                         session["reset_chat_storage"] = True
@@ -572,6 +589,7 @@ def toggle_demo_mode():
         old_sid = session.sid
         session.clear()
         session.rotate()
+        form_token()
         _clear_demo_favorites(old_sid)
         _seed_demo_favorites(session.sid)
         session["demo_mode"] = True
@@ -592,6 +610,7 @@ def toggle_demo_mode():
     old_sid = session.sid
     session.clear()
     session.rotate()
+    form_token()
     _clear_demo_favorites(old_sid)
     session["reset_chat_storage"] = True
     return redirect(url_for(".parking"), code=303)
@@ -935,40 +954,52 @@ def admin():
             "failure": sum(1 for item in logs if item.get("action") == "search" and item.get("outcome") == "failure"),
         }
         admins = store.call("/rest/v1/parking_admins?select=user_id&order=user_id.asc", token=token) if owner else []
-        runs = store.call("/rest/v1/parking_ai_report_runs?select=*&order=created_at.desc&limit=1", admin=True)
-        successes = store.call("/rest/v1/parking_ai_report_runs?select=*&status=eq.success&order=created_at.desc&limit=1", admin=True)
-        report_run = runs[0] if runs else {}
-        report = successes[0] if successes else {}
-        now = datetime.now(timezone.utc)
-        last_run = security_agent._time(report_run.get("created_at"))
-        if last_run is None or (now - last_run).total_seconds() >= 3600:
-            stats = {"activity_records": len(logs), "search_success": search_summary["success"],
-                     "search_failure": search_summary["failure"], "favorite_records": len(favorite_records),
-                     "favorite_places_in_top_list": len(favorite_ranking), "security_reports": len(security_reports),
-                     "security_high": sum(1 for item in security_reports if item.get("severity") == "high"),
-                     "chat_safety_blocks": sum(1 for item in security_reports if item.get("rule") == "chat_safety_block"),
-                     "parking_changes": len(changes), "activity_limit": 100, "security_limit": 50,
-                     "favorite_limit": 1000, "change_limit": 100}
-            run = {"status": "empty", "reason": "분석할 활동 기록이 없습니다."}
-            if logs:
+        with _admin_report_lock:
+            import time as _time
+            runs = store.call("/rest/v1/parking_ai_report_runs?select=*&order=created_at.desc&limit=1", admin=True)
+            successes = store.call("/rest/v1/parking_ai_report_runs?select=*&status=eq.success&order=created_at.desc&limit=1", admin=True)
+            report_run = runs[0] if runs else {}
+            report = successes[0] if successes else {}
+            now = datetime.now(timezone.utc)
+            last_run = security_agent._time(report_run.get("created_at"))
+            cooldown_key = str(current_app.instance_path)
+            if last_run is None or (now - last_run).total_seconds() >= 3600:
+                if _time.monotonic() < _report_persist_cooldown.get(cooldown_key, 0.0):
+                    abort(503, "AI 보고서 저장에 일시적으로 실패했습니다. 잠시 후 다시 시도해 주세요.")
+                stats = {"activity_records": len(logs), "search_success": search_summary["success"],
+                         "search_failure": search_summary["failure"], "favorite_records": len(favorite_records),
+                         "favorite_places_in_top_list": len(favorite_ranking), "security_reports": len(security_reports),
+                         "security_high": sum(1 for item in security_reports if item.get("severity") == "high"),
+                         "chat_safety_blocks": sum(1 for item in security_reports if item.get("rule") == "chat_safety_block"),
+                         "parking_changes": len(changes), "activity_limit": 100, "security_limit": 50,
+                         "favorite_limit": 1000, "change_limit": 100}
+                run = {"status": "empty", "reason": "분석할 활동 기록이 없습니다."}
+                quota_charged = False
+                if logs:
+                    try:
+                        if not ai_assistant.configured():
+                            raise ai_assistant.AssistantError("AI 보고서 서비스를 사용할 수 없습니다.")
+                        if consume_ai_quota(user) < 0:
+                            raise ai_assistant.AssistantError("AI 이용 한도에 도달했습니다.")
+                        quota_charged = True
+                        draft_text = ai_assistant.admin_report(stats)
+                        review_activity_count(logs, stats["activity_records"], token)
+                        review_report_claims(draft_text, stats)
+                        run = {"status": "success", "reason": "검토 통과: 활동 기록 건수 및 검색·보안 집계 일치", "report_text": draft_text,
+                               "stats": stats, "evidence_audit_id": logs[0].get("id")}
+                    except ReportReviewError as review_error:
+                        run = {"status": "failure", "reason": str(review_error)}
+                    except (ai_assistant.AssistantError, store.SupabaseError) as report_error:
+                        run = {"status": "failure", "reason": str(report_error) if isinstance(report_error, ai_assistant.AssistantError) else "이용 한도 확인에 실패했습니다."}
                 try:
-                    if not ai_assistant.configured():
-                        raise ai_assistant.AssistantError("AI 보고서 서비스를 사용할 수 없습니다.")
-                    if consume_ai_quota(user) < 0:
-                        raise ai_assistant.AssistantError("AI 이용 한도에 도달했습니다.")
-                    draft_text = ai_assistant.admin_report(stats)
-                    review_activity_count(logs, stats["activity_records"], token)
-                    review_report_claims(draft_text, stats)
-                    run = {"status": "success", "reason": "검토 통과: 활동 기록 건수 및 검색 집계 일치", "report_text": draft_text,
-                           "stats": stats, "evidence_audit_id": logs[0].get("id")}
-                except ReportReviewError as review_error:
-                    run = {"status": "failure", "reason": str(review_error)}
-                except (ai_assistant.AssistantError, store.SupabaseError) as report_error:
-                    run = {"status": "failure", "reason": str(report_error) if isinstance(report_error, ai_assistant.AssistantError) else "이용 한도 확인에 실패했습니다."}
-            saved = store.call("/rest/v1/parking_ai_report_runs?select=*", method="POST", admin=True, body=run, prefer="return=representation")
-            report_run = saved[0] if saved else {"status": "failure", "reason": "실행 기록을 저장하지 못했습니다.", "created_at": now.isoformat()}
-            if report_run["status"] == "success":
-                report = report_run
+                    saved = store.call("/rest/v1/parking_ai_report_runs?select=*", method="POST", admin=True, body=run, prefer="return=representation")
+                except store.SupabaseError:
+                    if quota_charged:
+                        _report_persist_cooldown[cooldown_key] = _time.monotonic() + 60.0
+                    raise
+                report_run = saved[0] if saved else {"status": "failure", "reason": "실행 기록을 저장하지 못했습니다.", "created_at": now.isoformat()}
+                if report_run["status"] == "success":
+                    report = report_run
     except store.SupabaseError:
         abort(503, "기록을 불러오지 못했습니다.")
     return render_template("admin.html", logs=logs, changes=changes, error=error,
@@ -1089,6 +1120,7 @@ def admin_demo():
         admins=admins,
         owner_id=admins[0]["user_id"] if admins else "",
         demo_mode=True,
+        chat_demo_mode=demo_interactive,
         reset_chat_storage=bool(session.pop("reset_chat_storage", False)),
     ), status
 
@@ -1370,8 +1402,11 @@ def assistant():
                 else:
                     reply = "어느 화면으로 이동할까요?"
             elif action == "logout":
-                if not re.search(r"(로그\s*아웃|sign\s*out|log\s*out)", message, re.I) or re.search(r"(하지\s*마|하지\s*말|말고|취소)", message):
-                    reply = "로그아웃을 원하시면 말씀해 주세요."
+                exit_phrase = re.search(r"(로그\s*아웃|sign\s*out|log\s*out)", message, re.I) or (
+                    demo and re.search(r"(?:체험|테스트(?:\s*모드)?)\s*종료", message)
+                )
+                if not exit_phrase or re.search(r"(하지\s*마|하지\s*말|말고|취소|방법|어떻게|알려|설명|궁금|\?)", message):
+                    reply = "테스트 모드를 종료하려면 ‘테스트 종료’라고 말씀해 주세요." if demo else "로그아웃을 원하시면 말씀해 주세요."
                 else:
                     reply = "로그아웃했어요." if user else ("테스트 모드를 종료했어요." if demo else "이미 로그아웃되어 있어요.")
                     extra["navigate"] = url_for(".parking", from_chat="1")
@@ -1427,6 +1462,7 @@ def assistant():
                 old_sid = session.sid
                 session.clear()
                 session.rotate()
+                form_token()
                 _clear_demo_favorites(old_sid)
                 session["reset_chat_storage"] = True
         return jsonify(message=reply, remaining=remaining, **extra)
@@ -1618,8 +1654,8 @@ def _verify_presentation_admin():
             _admin_fast_cache[fresh_key] = now_mono + 5.0
 
 
-@parking_demo.get("/pitch")
 @parking_demo.get("/pitch/")
+@parking_demo.get("/pitch")
 def pitch_deck():
     html_path = PRESENTATION_DIR / "index.html"
     if not html_path.is_file():

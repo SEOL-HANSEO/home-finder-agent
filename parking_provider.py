@@ -14,11 +14,15 @@ API_URL = "https://api.data.go.kr/openapi/tn_pubr_prkplce_info_api"
 PAGE_SIZE = 1000
 MAX_PAGES = 100
 DEFAULT_CACHE_TTL = 1800
+STALE_GRACE_SECONDS = 21600
 provider_calls = ContextVar("provider_calls", default=0)
 
 _cache_lock = threading.Lock()
 _free_cache = None
 _free_cache_expires = 0.0
+_free_cache_stale_until = 0.0
+_free_cache_refreshing = False
+_cache_generation = 0
 
 
 class ParkingProviderError(Exception):
@@ -26,10 +30,13 @@ class ParkingProviderError(Exception):
 
 
 def clear_cache():
-    global _free_cache, _free_cache_expires
+    global _free_cache, _free_cache_expires, _free_cache_stale_until, _free_cache_refreshing, _cache_generation
     with _cache_lock:
+        _cache_generation += 1
         _free_cache = None
         _free_cache_expires = 0.0
+        _free_cache_stale_until = 0.0
+        _free_cache_refreshing = False
 
 
 def _cache_ttl():
@@ -127,8 +134,29 @@ def _normalize_free_item(item):
     return kind, searchable, place
 
 
+def _refresh_free_cache_background(ttl, generation):
+    global _free_cache, _free_cache_expires, _free_cache_stale_until, _free_cache_refreshing
+    try:
+        entries = tuple(
+            entry for item in parking_rows(fee="무료")
+            if (entry := _normalize_free_item(item)) is not None
+        )
+        now = time.monotonic()
+        with _cache_lock:
+            if _cache_generation == generation:
+                _free_cache = entries
+                _free_cache_expires = now + ttl
+                _free_cache_stale_until = now + ttl + STALE_GRACE_SECONDS
+    except Exception:
+        pass
+    finally:
+        with _cache_lock:
+            if _cache_generation == generation:
+                _free_cache_refreshing = False
+
+
 def _free_parking_entries():
-    global _free_cache, _free_cache_expires
+    global _free_cache, _free_cache_expires, _free_cache_stale_until, _free_cache_refreshing, _cache_generation
     ttl = _cache_ttl()
     if ttl <= 0:
         return tuple(
@@ -139,12 +167,26 @@ def _free_parking_entries():
     with _cache_lock:
         if _free_cache is not None and now < _free_cache_expires:
             return _free_cache
+        if _free_cache is not None and now < _free_cache_stale_until:
+            if not _free_cache_refreshing:
+                _free_cache_refreshing = True
+                gen = _cache_generation
+                threading.Thread(
+                    target=_refresh_free_cache_background,
+                    args=(ttl, gen),
+                    daemon=True,
+                ).start()
+            return _free_cache
         entries = tuple(
             entry for item in parking_rows(fee="무료")
             if (entry := _normalize_free_item(item)) is not None
         )
+        now_done = time.monotonic()
+        _cache_generation += 1
         _free_cache = entries
-        _free_cache_expires = time.monotonic() + ttl
+        _free_cache_expires = now_done + ttl
+        _free_cache_stale_until = now_done + ttl + STALE_GRACE_SECONDS
+        _free_cache_refreshing = False
         return entries
 
 

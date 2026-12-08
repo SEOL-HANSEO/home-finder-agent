@@ -350,7 +350,7 @@
   </style>
 </head>
 <body><main>
-  <header class="top"><div><a class="back" href="{{ url_for('parking_demo.parking') }}">← 주차장 검색으로</a><p class="eyebrow">{{ 'ADMIN DASHBOARD · DEMO SESSION' if (demo_mode and owner) else 'ADMIN DASHBOARD · DEMO PREVIEW' if demo_mode else 'ADMIN DASHBOARD' }}</p><h1>{{ '관리자 대시보드 (세션 내 체험)' if (demo_mode and owner) else '관리자 대시보드 (체험용 샘플)' if demo_mode else '관리자 대시보드' }}</h1><p>{{ '게스트 체험 세션에서 샘플 권한 부여·해제까지 직접 눌러 볼 수 있습니다. 실제 운영 DB에는 반영되지 않습니다.' if (demo_mode and owner) else '비로그인 평가자·방문자용 읽기 전용 미리보기입니다. 실제 운영 데이터와 권한 변경은 관리자 로그인 후 /admin에서 보호됩니다.' if demo_mode else '검색 현황과 보안 기록을 한눈에 확인하세요.' }}</p></div><span class="top-note">{{ '세션 내 편집' if (demo_mode and owner) else '읽기 전용 샘플' if demo_mode else '관리자 전용' }}</span></header>
+  <header class="top"><div><div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><a class="back" href="{{ url_for('parking_demo.parking') }}">← 주차장 검색으로</a><a class="back" href="{{ url_for('parking_demo.pitch_deck') }}">발표자료 (/pitch) →</a></div><p class="eyebrow">{{ 'ADMIN DASHBOARD · DEMO SESSION' if (demo_mode and owner) else 'ADMIN DASHBOARD · DEMO PREVIEW' if demo_mode else 'ADMIN DASHBOARD' }}</p><h1>{{ '관리자 대시보드 (세션 내 체험)' if (demo_mode and owner) else '관리자 대시보드 (체험용 샘플)' if demo_mode else '관리자 대시보드' }}</h1><p>{{ '게스트 체험 세션에서 샘플 권한 부여·해제까지 직접 눌러 볼 수 있습니다. 실제 운영 DB에는 반영되지 않습니다.' if (demo_mode and owner) else '비로그인 평가자·방문자용 읽기 전용 미리보기입니다. 실제 운영 데이터와 권한 변경은 관리자 로그인 후 /admin에서 보호됩니다.' if demo_mode else '검색 현황과 보안 기록을 한눈에 확인하세요.' }}</p></div><span class="top-note">{{ '세션 내 편집' if (demo_mode and owner) else '읽기 전용 샘플' if demo_mode else '관리자 전용' }}</span></header>
   {% if demo_mode %}<div class="notice" role="status">체험용 샘플 데이터로 표시 중입니다. 실제 운영 DB·계정·활동 로그는 노출되지 않으며, 실제 관리자 화면은 <a href="{{ url_for('parking_demo.account', mode='login') }}">관리자 로그인</a> 후 <code>/admin</code>에서 접근할 수 있습니다.{% if not owner %}<form method="post" action="{{ url_for('parking_demo.toggle_demo_mode') }}" style="margin-top:10px"><input type="hidden" name="form_token" value="{{ form_token }}"><input type="hidden" name="next" value="{{ url_for('parking_demo.admin_demo') }}"><button type="submit" name="action" value="start">테스트 모드 켜고 샘플 권한 관리 해보기 →</button></form>{% endif %}</div>{% endif %}
   {% if updated %}<div class="notice" role="status">권한 설정을 저장했습니다.</div>{% endif %}
   {% if not demo_mode and presentation_state is defined %}
@@ -403,12 +403,17 @@
   if (!box || !form || !badge) return;
   const actionBtns = Array.from(form.querySelectorAll('[data-remote-action]'));
   const slideBtns = Array.from(form.querySelectorAll('[data-goto-slide]'));
+  let remoteEpoch = 0;
+  let latestPollId = 0;
+  let remoteInFlight = 0;
   const applyState = (st) => {
     box.classList.toggle('is-live', Boolean(st.active));
     badge.textContent = st.active ? `🔴 발표 모드 ON · ${st.slide + 1} / ${st.total_slides}장` : '일반 모드 (대기 중)';
     slideBtns.forEach((btn) => btn.classList.toggle('is-current', Number(btn.dataset.gotoSlide) === st.slide));
   };
   const sendControl = async (action, slide) => {
+    remoteInFlight += 1;
+    const myEpoch = ++remoteEpoch;
     const body = new FormData();
     const tokenInput = form.querySelector('input[name="form_token"]');
     body.set('form_token', tokenInput ? tokenInput.value : '');
@@ -419,10 +424,12 @@
       const res = await fetch(form.action, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' } });
       if (res.ok) {
         const st = await res.json();
-        applyState(st);
-        if (msgEl) {
-          msgEl.style.color = 'var(--green)';
-          msgEl.textContent = st.active ? `✅ 발표 모드 켜짐 (${st.slide + 1} / ${st.total_slides}장) · 홈페이지 방문자들이 발표 화면으로 이동합니다.` : '⏹ 발표 모드를 껐습니다. 방문자들이 홈페이지로 복귀합니다.';
+        if (myEpoch === remoteEpoch) {
+          applyState(st);
+          if (msgEl) {
+            msgEl.style.color = 'var(--green)';
+            msgEl.textContent = st.active ? `✅ 발표 모드 켜짐 (${st.slide + 1} / ${st.total_slides}장) · 홈페이지 방문자들이 발표 화면으로 이동합니다.` : '⏹ 발표 모드를 껐습니다. 방문자들이 홈페이지로 복귀합니다.';
+          }
         }
       } else {
         const err = await res.json().catch(() => null);
@@ -433,10 +440,27 @@
       }
     } catch (_) {
       if (msgEl) { msgEl.style.color = '#b9382c'; msgEl.textContent = '❌ 서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.'; }
+    } finally {
+      remoteInFlight = Math.max(0, remoteInFlight - 1);
     }
   };
   form.addEventListener('submit', (e) => e.preventDefault());
   actionBtns.forEach((btn) => btn.addEventListener('click', () => sendControl(btn.dataset.remoteAction)));
   slideBtns.forEach((btn) => btn.addEventListener('click', () => sendControl('goto', btn.dataset.gotoSlide)));
+  const syncRemote = async () => {
+    if (document.hidden || remoteInFlight > 0) return;
+    const myEpoch = remoteEpoch;
+    const myPollId = ++latestPollId;
+    try {
+      const res = await fetch('{{ url_for("parking_demo.presentation_status") }}', { cache: 'no-store' });
+      if (!res.ok) return;
+      const st = await res.json();
+      if (remoteInFlight === 0 && myEpoch === remoteEpoch && myPollId === latestPollId) {
+        applyState(st);
+      }
+    } catch (_) {}
+  };
+  setInterval(syncRemote, 2000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRemote(); });
 })();
 </script>{% endif %}{% include '_chat_widget.html' %}</body></html>

@@ -276,17 +276,18 @@
       transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease), transform 0.15s var(--ease);
     }
     .account a:hover { background: var(--surface-subtle); border-color: var(--accent); }
-    .account a:last-child {
+    .account button.demo-cta {
       color: #fff;
       background: linear-gradient(135deg, #059669 0%, #057a55 100%);
       border-color: transparent;
+      font-weight: 800;
       box-shadow: 0 6px 16px -4px rgba(5, 122, 85, 0.38);
     }
-    .account a:last-child:hover {
+    .account button.demo-cta:hover {
       background: linear-gradient(135deg, #047857 0%, #046345 100%);
       transform: translateY(-1px);
     }
-    [data-theme="dark"] .account a:last-child {
+    [data-theme="dark"] .account button.demo-cta {
       color: #062119;
       background: linear-gradient(135deg, #34d399 0%, #10b981 100%);
     }
@@ -332,14 +333,14 @@
       display: flex;
       justify-content: space-between;
       align-items: flex-end;
-      gap: 24px;
-      margin: 26px 0 30px;
+      gap: 20px;
+      margin: 18px 0 22px;
     }
     .eyebrow {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      margin-bottom: 14px;
+      margin-bottom: 10px;
       padding: 5px 12px;
       border-radius: 999px;
       background: var(--accent-soft);
@@ -350,7 +351,7 @@
     }
     [data-theme="dark"] .eyebrow { border-color: rgba(52, 211, 153, 0.24); }
     .heading h1 {
-      font-size: clamp(32px, 4.4vw, 54px);
+      font-size: clamp(28px, 3.8vw, 46px);
       line-height: 1.16;
       font-weight: 800;
       letter-spacing: -0.038em;
@@ -744,6 +745,26 @@
       border-bottom: 1px solid var(--line);
       line-height: 1.5;
     }
+    .notice-with-cta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+    .notice-with-cta form { margin: 0; }
+    .notice-cta-btn {
+      padding: 6px 12px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font: 700 12px/1.2 var(--font-sans);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .notice-cta-btn:hover { background: var(--accent-strong); }
+    [data-theme="dark"] .notice-cta-btn { color: #062119; }
     .notice strong { color: var(--accent-soft-ink); }
     .results-body {
       overflow-y: auto;
@@ -1595,7 +1616,7 @@
           {% elif alias %}
             <strong>{{ alias }}님</strong>{% if admin %}<a href="{{ url_for('parking_demo.admin') }}">관리자</a>{% endif %}<button name="action" value="logout">로그아웃</button>
           {% else %}
-            <button formaction="{{ url_for('parking_demo.toggle_demo_mode') }}" name="action" value="start">테스트 모드</button><a href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a><a href="{{ url_for('parking_demo.account', mode='signup') }}">회원가입</a>
+            <button class="demo-cta" formaction="{{ url_for('parking_demo.toggle_demo_mode') }}" name="action" value="start">테스트 모드</button><a href="{{ url_for('parking_demo.account', mode='login') }}">로그인</a><a href="{{ url_for('parking_demo.account', mode='signup') }}">회원가입</a>
           {% endif %}
         </form>
       </div>
@@ -1614,6 +1635,7 @@
         <p>목적지 반경 안의 무료 주차장을 거리순으로 찾고, 지도와 길찾기·유료 전환 알림까지 한 화면에서 확인하세요.</p>
       </div>
       <div class="result-actions">
+        <a class="data-source" href="{{ url_for('parking_demo.pitch_deck') }}">발표자료 · 구조도 (/pitch) →</a>
         <a class="data-source" href="{{ url_for('parking_demo.admin_demo') }}">관리자 대시보드 미리보기 (샘플) →</a>
         <a class="data-source" href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">공공데이터 출처 확인 ↗</a>
       </div>
@@ -1650,11 +1672,11 @@
         </form>
         <div class="quick-picks" aria-label="인기 검색 지역">
           <span class="quick-picks-label">바로 검색</span>
-          <button type="button" class="quick-chip" data-quick-location="과천시">과천시</button>
-          <button type="button" class="quick-chip" data-quick-location="강남역">강남역</button>
-          <button type="button" class="quick-chip" data-quick-location="서울역">서울역</button>
-          <button type="button" class="quick-chip" data-quick-location="부산 서면">부산 서면</button>
-          <button type="button" class="quick-chip" data-quick-location="제주공항">제주공항</button>
+          <button type="button" class="quick-chip" data-quick-location="서울역" data-quick-radius="3">서울역</button>
+          <button type="button" class="quick-chip" data-quick-location="과천시" data-quick-radius="3">과천시</button>
+          <button type="button" class="quick-chip" data-quick-location="강남역" data-quick-radius="5">강남역 (5km)</button>
+          <button type="button" class="quick-chip" data-quick-location="부산 서면" data-quick-radius="3">부산 서면</button>
+          <button type="button" class="quick-chip" data-quick-location="제주공항" data-quick-radius="3">제주공항</button>
         </div>
         <p id="parking-search-status" class="search-status" role="status"></p>
         <p class="info-line">검색 위치를 기준으로 선택한 반경 안의 무료 주차장을 가까운 순으로 표시합니다. 도시는 중심 지점 기준입니다.</p>
@@ -1708,7 +1730,7 @@
           <h2 id="results-heading" tabindex="-1">검색 결과</h2>
           <span id="result-count">{% if results is not none %}{{ results|length }}곳{% endif %}</span>
         </div>
-        {% if not alias %}<div class="notice"><strong>미리보기</strong> · 가까운 5곳을 표시합니다. 로그인하면 주변 결과를 모두 볼 수 있어요.</div>{% endif %}
+        {% if not alias %}<div class="notice notice-with-cta"><span><strong>미리보기</strong> · 가까운 5곳을 표시합니다. 로그인 없이 전체 결과·즐겨찾기·체험 관리자까지 바로 써 보려면 <strong>테스트 모드</strong>를 켜 보세요.</span><form method="post" action="{{ url_for('parking_demo.toggle_demo_mode') }}"><input type="hidden" name="form_token" value="{{ form_token }}"><button type="submit" name="action" value="start" class="notice-cta-btn">로그인 없이 전체 체험 →</button></form></div>{% endif %}
         <div class="results-body" id="results-body">
         {% if results %}
           <ul class="places">{% for place in results %}
@@ -1770,8 +1792,8 @@
       {% if alias %}
       <p>검색 결과에서 별 버튼을 누르거나 아래에 한 줄로 요청해 주세요. 한 줄 요청은 검색 결과 앞 30곳에서 선택합니다.</p>
       <div class="favorite-mode-bar">
-        <strong id="favorite-mode">{{ 'AI 선택 또는 모의 선택' if favorite_ai_configured else '모의 선택' }}</strong>
-        <span>AI 선택은 챗봇과 이용 횟수를 공유하며 요청과 검색 결과를 Google에 보냅니다. AI를 사용할 수 없을 때는 ‘1번 즐겨찾기 추가’처럼 입력하세요.</span>
+        <strong id="favorite-mode">{{ '모의 선택 (테스트 모드)' if demo_mode else ('AI 선택 또는 모의 선택' if favorite_ai_configured else '모의 선택') }}</strong>
+        <span>{{ '테스트 모드에서는 Google Gemini를 호출하지 않고 번호·이름 규칙으로 현재 세션에만 저장합니다.' if demo_mode else 'AI 선택은 챗봇과 이용 횟수를 공유하며 요청과 검색 결과를 Google에 보냅니다. AI를 사용할 수 없을 때는 ‘1번 즐겨찾기 추가’처럼 입력하세요.' }}</span>
       </div>
       <form id="favorite-command" class="favorite-command" action="{{ url_for('parking_demo.favorite_command') }}" method="post">
         <input type="hidden" name="form_token" value="{{ form_token }}">
@@ -1872,6 +1894,29 @@
           <div class="code-step"><span class="code-step-num">03</span><strong>서버가 실행되는 곳</strong><span>로컬 미리보기에서는 내 컴퓨터의 Flask 서버가 응답해요. 배포한 사이트를 열면 브라우저 요청은 해당 사이트의 주소에 연결된 서버로 갑니다.</span></div>
         </div>
       </div>
+      <div class="code-guide">
+        <h3>검증 · 트러블슈팅 및 운영 근거</h3>
+        <div class="code-steps">
+          <div class="code-step"><span class="code-step-num">88개</span><strong>자동 회귀 테스트 &amp; 보안 잠금</strong><span>검색·CSRF·권한 차단(실제 <code>/admin</code> 401/403)·중복 저장 방지·메일 Outbox·발표 연동까지 자동 테스트 88개를 통과했고 GitHub 추적 파일 비밀키 유출 0건을 확인했습니다.</span></div>
+          <div class="code-step"><span class="code-step-num">6회</span><strong>AI 교차 점검(A2A) · 실제 해결 버그</strong><span>서로 다른 AI 2명이 반복 점검하며 세션 정리 중첩 500 오류, SMTP 554 메일 재시도 누락, 발표 모드 응답 지연 시 종료 선점, 보고서 숫자 검증 구멍을 직접 고쳐 테스트로 고정했습니다.</span></div>
+          <div class="code-step"><span class="code-step-num">MCP</span><strong>전용 조회 도구 · 예약 자동화 · 한계</strong><span>앱 밖에서 공개 주차장 MCP stdio 호출 로그 3건을 검증했고, 오전 9시 유료 전환 예약 알림을 구현했습니다. 단일 서버 세션과 실시간 빈자리 미제공 한계는 화면과 <a href="{{ url_for('parking_demo.pitch_deck') }}">발표자료(/pitch)</a>에 투명하게 고지했습니다.</span></div>
+        </div>
+        <details style="margin-top:14px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--accent-soft-ink)">실제 검증 기록 보기 (MCP 호출 로그 · 자동 테스트 · 해결한 버그)</summary>
+          <pre style="margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--surface-subtle);border:1px solid var(--line);font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-x:auto;color:var(--ink-secondary)">[PBL 07 MCP 앱 밖 stdio 검증 로그 · tools/free_parking_mcp/verify_course.py (비밀값·검색어 미기록)]
+2026-12-08T05:56:52.432780+00:00 get_parking_data_summary true   # 공개 행 4건 요약
+2026-12-08T05:56:52.435628+00:00 search_parking_lots true        # 있는 항목(배방읍 행정복지센터) 1건
+2026-12-08T05:56:52.437575+00:00 search_parking_lots true        # 없는 항목(지하 99층) 빈 결과
+
+[자동 회귀 테스트 · unittest discover -s tests]
+Ran 88 tests — OK (권한 차단 · CSRF · 세션 회전 · 메일 Outbox · 발표 동기화 · 보고서 숫자 대조)
+
+[실제 해결한 주요 버그]
+1) SQLite 세션 정리 중첩 트랜잭션 500 오류 → BEGIN IMMEDIATE 단일 트랜잭션으로 통합
+2) SMTP 554·전송 전 연결 실패 시 알림 재시도 누락 → PreSendDeliveryError / 4xx·5xx 분기 재시도
+3) /pitch 응답 지연 시 발표 종료 지연 → AbortController + controlEpoch 즉시 선점 적용</pre>
+        </details>
+      </div>
       <details class="code-guide">
         <summary>코드가 앱에 반영되는 과정</summary>
         <div class="code-steps">
@@ -1885,7 +1930,7 @@
   <footer>
     <div class="footer-inner">
       <span>출처: 지방자치단체, <a href="https://www.data.go.kr/data/15012896/standard.do" target="_blank" rel="noopener noreferrer">전국주차장정보표준데이터</a> (공공데이터포털)</span>
-      <span>실시간 빈자리 정보는 제공되지 않으며 현장 요금·운영시간은 방문 전 확인이 필요합니다. AI 도우미 이용 시 입력 내용이 Google Gemini에 전송됩니다.</span>
+      <span>실시간 빈자리 정보는 제공되지 않으며 현장 요금·운영시간은 방문 전 확인이 필요합니다. 일반 모드 AI 도우미 이용 시 입력 내용이 Google Gemini에 전송됩니다(테스트 모드는 규칙 기반·미전송).</span>
     </div>
   </footer>
 </div>
@@ -1906,6 +1951,7 @@
       chip.addEventListener('click', function () {
         if (button.hasAttribute('aria-disabled')) return;
         locationInput.value = chip.dataset.quickLocation;
+        if (chip.dataset.quickRadius) radius.value = chip.dataset.quickRadius;
         form.requestSubmit(button);
       });
     });

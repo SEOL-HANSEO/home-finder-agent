@@ -234,6 +234,50 @@ class JointReviewImprovementTests(unittest.TestCase):
             self.assertEqual(rows_mock.call_count, 1)
             self.assertEqual(len(second), 1)
             self.assertNotIn("distance_km", second[0])
+            # Stale-while-revalidate: expired fresh TTL still serves cached rows immediately and refreshes in background
+            import time as _time
+            refreshed = threading.Event() if hasattr(self, "_t") else __import__("threading").Event()
+            updated_rows = [{**sample_rows[0], "prkplceNm": "갱신된 무료주차장"}]
+
+            def fake_bg_rows(fee=None):
+                refreshed.set()
+                return iter(updated_rows)
+
+            parking_provider._free_cache_expires = _time.monotonic() - 1
+            parking_provider._free_cache_stale_until = _time.monotonic() + 300
+            with patch("parking_provider.parking_rows", side_effect=fake_bg_rows):
+                stale_hit = parking_provider.search_parking("", "all")
+                self.assertEqual(stale_hit[0]["name"], "중앙 무료주차장")
+                self.assertTrue(refreshed.wait(timeout=2))
+                for _ in range(40):
+                    if parking_provider._free_cache and parking_provider._free_cache[0][2]["name"] == "갱신된 무료주차장":
+                        break
+                    _time.sleep(0.02)
+                self.assertEqual(parking_provider._free_cache[0][2]["name"], "갱신된 무료주차장")
+
+            # Generation guard: a slow background refresh must NOT overwrite a newer foreground fetch or clear_cache()
+            bg_started = __import__("threading").Event()
+            bg_release = __import__("threading").Event()
+
+            def slow_bg_rows(fee=None):
+                bg_started.set()
+                bg_release.wait(timeout=2)
+                return iter([{**sample_rows[0], "prkplceNm": "느린 구버전"}])
+
+            parking_provider._free_cache_expires = _time.monotonic() - 1
+            parking_provider._free_cache_stale_until = _time.monotonic() + 300
+            with patch("parking_provider.parking_rows", side_effect=slow_bg_rows):
+                parking_provider.search_parking("", "all")
+                self.assertTrue(bg_started.wait(timeout=2))
+            # While slow background refresh is blocked, expire stale window and run foreground fetch
+            parking_provider._free_cache_expires = _time.monotonic() - 2
+            parking_provider._free_cache_stale_until = _time.monotonic() - 1
+            with patch("parking_provider.parking_rows", return_value=iter([{**sample_rows[0], "prkplceNm": "최신 포그라운드"}])):
+                fg = parking_provider.search_parking("", "all")
+                self.assertEqual(fg[0]["name"], "최신 포그라운드")
+            bg_release.set()
+            _time.sleep(0.08)
+            self.assertEqual(parking_provider._free_cache[0][2]["name"], "최신 포그라운드")
 
     def test_templates_preserve_server_navigate_and_kakao_map_guards(self):
         root = Path(__file__).resolve().parents[1] / "templates"
@@ -1032,13 +1076,153 @@ class JointReviewImprovementTests(unittest.TestCase):
             with self.assertRaises(parking_fee_mail.MailConfigError):
                 parking_fee_mail.authenticate_gmail(Address(addr_spec="sender@예시.test"), "pw")
 
-        # 5) Report review allows "활동 최대 100건" limit wording while still rejecting "한도 내에서 99건" and wrong counts
-        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1}
-        demo_mod.review_report_claims("활동 최대 100건, 보안 기록 50건을 사용합니다. 활동 4건, 검색 성공 2건, 실패 1건.", stats)
+        # 5) Report review allows limit wording while rejecting wrong counts in 건/회 and security_reports
+        stats = {"activity_records": 4, "search_success": 2, "search_failure": 1, "security_reports": 0}
+        demo_mod.review_report_claims("활동 최대 100건, 보안 기록 50건을 사용합니다. 활동 4건, 검색 성공 2회, 실패 1회, 보안 분석 0건.", stats)
+        demo_mod.review_report_claims("보안 분석 중 높음 1건이 포함됐습니다.", {**stats, "security_reports": 3})
         with self.assertRaises(demo_mod.ReportReviewError):
             demo_mod.review_report_claims("활동 최대 100건 기준 활동 9건입니다.", stats)
         with self.assertRaises(demo_mod.ReportReviewError):
             demo_mod.review_report_claims("활동 기록은 한도 내에서 99건입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("검색 성공은 999회입니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 분석 999건이 탐지됐습니다.", stats)
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 분석 999건을 사용했습니다.", {**stats, "security_reports": 3})
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 기록 총 50건을 사용했습니다.", {**stats, "security_reports": 3})
+        with self.assertRaises(demo_mod.ReportReviewError):
+            demo_mod.review_report_claims("보안 기록 50회를 사용했습니다.", {**stats, "security_reports": 3})
+
+        # 6) Demo chatbot honors "체험 종료" / "테스트 종료" but does NOT exit on how-to questions
+        exit_client = self.app.test_client()
+        exit_client.get("/")
+        with exit_client.session_transaction() as sess:
+            tok = sess["parking_form_token"]
+        exit_client.post("/demo/mode", data={"form_token": tok, "action": "start"})
+        with exit_client.session_transaction() as sess:
+            tok_demo = sess["parking_form_token"]
+            self.assertTrue(sess.get("demo_mode"))
+        q_ex = exit_client.post("/assistant", data={"message": "테스트 종료 방법 알려줘", "form_token": tok_demo})
+        self.assertEqual(q_ex.status_code, 200)
+        self.assertFalse(q_ex.json.get("navigate"))
+        with exit_client.session_transaction() as sess:
+            self.assertTrue(sess.get("demo_mode"))
+        ex = exit_client.post("/assistant", data={"message": "체험 종료", "form_token": tok_demo})
+        self.assertEqual(ex.status_code, 200)
+        self.assertIn("테스트 모드를 종료했어요.", ex.json["message"])
+        self.assertTrue(ex.json.get("navigate"))
+        with exit_client.session_transaction() as sess:
+            self.assertFalse(sess.get("demo_mode"))
+
+        # 7) Login persists CSRF form_token immediately upon rotation so concurrent first tabs share the same token
+        login_client = self.app.test_client()
+        login_client.get("/account/login")
+        with login_client.session_transaction() as sess:
+            login_csrf = sess["parking_form_token"]
+        with (
+            patch("parking_demo.store.call", return_value={"access_token": "tok-new", "refresh_token": "ref-new"}),
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.record"),
+        ):
+            lr = login_client.post("/account/login", data={"form_token": login_csrf, "username": "a@example.test", "password": "password123"})
+            self.assertEqual(lr.status_code, 303)
+        with login_client.session_transaction() as sess:
+            self.assertTrue(sess.get("parking_form_token"))
+            self.assertNotEqual(sess["parking_form_token"], login_csrf)
+
+        # 8) Concurrent /admin dashboard loads with stale report only invoke Gemini report generation once
+        import threading as _threading
+        entered = _threading.Event()
+        release = _threading.Event()
+        runs_store = []
+        gen_calls = []
+
+        def fake_admin_report(_stats):
+            gen_calls.append(1)
+            entered.set()
+            release.wait(timeout=2)
+            return "활동 1건, 검색 성공 1건, 검색 실패 0건, 보안 분석 0건."
+
+        def fake_store_call(path, method="GET", **kwargs):
+            if "parking_ai_report_runs" in path and method == "POST":
+                row = {**kwargs["body"], "created_at": "2099-01-01T00:00:00+00:00"}
+                runs_store.append(row)
+                return [row]
+            if "parking_ai_report_runs" in path:
+                return list(runs_store[-1:])
+            if "parking_audit" in path:
+                return [{"id": 1, "action": "search", "outcome": "success", "created_at": "2026-12-08T00:00:00+00:00"}]
+            return []
+
+        results_admin = []
+
+        def load_admin():
+            tc = self.app.test_client()
+            with tc.session_transaction() as s:
+                s["access_token"] = "admin-tok"
+                s["parking_form_token"] = "tok"
+            results_admin.append(tc.get("/admin").status_code)
+
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=True),
+            patch("parking_demo.store.is_owner", return_value=False),
+            patch("parking_demo.store.call", side_effect=fake_store_call),
+            patch("parking_demo.security_agent.analyze", return_value=[]),
+            patch("parking_demo.ai_assistant.configured", return_value=True),
+            patch("parking_demo.consume_ai_quota", return_value=99) as quota_mock,
+            patch("parking_demo.ai_assistant.admin_report", side_effect=fake_admin_report),
+        ):
+            t1 = _threading.Thread(target=load_admin)
+            t2 = _threading.Thread(target=load_admin)
+            t1.start()
+            self.assertTrue(entered.wait(timeout=2))
+            t2.start()
+            release.set()
+            t1.join(timeout=5)
+            t2.join(timeout=5)
+            self.assertEqual(results_admin, [200, 200])
+            self.assertEqual(len(gen_calls), 1)
+            self.assertEqual(quota_mock.call_count, 1)
+
+        # 8b) If saving the generated run fails with SupabaseError, a waiting /admin request does NOT double-charge quota
+        demo_mod._report_persist_cooldown.clear()
+        fail_gen_calls = []
+
+        def fail_persist_call(path, method="GET", **kwargs):
+            if "parking_ai_report_runs" in path and method == "POST":
+                raise store.SupabaseError(503)
+            if "parking_audit" in path:
+                return [{"id": 1, "action": "search", "outcome": "success", "created_at": "2026-12-08T00:00:00+00:00"}]
+            return []
+
+        fail_results = []
+
+        def load_admin_fail():
+            tc = self.app.test_client()
+            with tc.session_transaction() as s:
+                s["access_token"] = "admin-tok"
+                s["parking_form_token"] = "tok"
+            fail_results.append(tc.get("/admin").status_code)
+
+        with (
+            patch("parking_demo.store.get_user", return_value=USER),
+            patch("parking_demo.store.is_admin", return_value=True),
+            patch("parking_demo.store.is_owner", return_value=False),
+            patch("parking_demo.store.call", side_effect=fail_persist_call),
+            patch("parking_demo.security_agent.analyze", return_value=[]),
+            patch("parking_demo.ai_assistant.configured", return_value=True),
+            patch("parking_demo.consume_ai_quota", return_value=99) as quota_mock2,
+            patch("parking_demo.ai_assistant.admin_report", side_effect=lambda _s: (fail_gen_calls.append(1), "활동 1건, 검색 성공 1건, 검색 실패 0건, 보안 분석 0건.")[1]),
+        ):
+            load_admin_fail()
+            load_admin_fail()
+            self.assertEqual(fail_results, [503, 503])
+            self.assertEqual(len(fail_gen_calls), 1)
+            self.assertEqual(quota_mock2.call_count, 1)
+        demo_mod._report_persist_cooldown.clear()
 
     def test_presentation_public_pitch_and_admin_only_broadcast_remote(self):
         # 1) Public /pitch, allowlisted images, and /presentation/status work without login; unknown image is 404
@@ -1097,6 +1281,61 @@ class JointReviewImprovementTests(unittest.TestCase):
         guest_pitch = self.app.test_client().get("/pitch").data.decode("utf-8")
         self.assertIn('"isAdmin": false', guest_pitch)
         self.assertIn('"csrfToken": ""', guest_pitch)
+        self.assertIn('id="viewer-prev-btn"', guest_pitch)
+        self.assertIn("controlChain", guest_pitch)
+        self.assertIn("key !== localKey", guest_pitch)
+        self.assertIn("let wasBroadcastActive = fromLiveRedirect;", guest_pitch)
+        self.assertIn(".live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }", guest_pitch)
+
+        # 4) Home discoverability, quick-chip 5km 강남역, mode-specific chat disclosure, and Gemini 404 model fallback
+        home_guest = self.app.test_client().get("/").data.decode("utf-8")
+        self.assertIn('href="/pitch"', home_guest)
+        self.assertIn('class="demo-cta"', home_guest)
+        self.assertIn('로그인 없이 전체 체험 →', home_guest)
+        self.assertIn('data-quick-location="강남역" data-quick-radius="5"', home_guest)
+        self.assertIn("Google Gemini에 전송되며", home_guest)
+
+        demo_c = self.app.test_client()
+        demo_c.get("/")
+        with demo_c.session_transaction() as sess:
+            dtok = sess["parking_form_token"]
+        demo_c.post("/demo/mode", data={"form_token": dtok, "action": "start"})
+        home_demo = demo_c.get("/").data.decode("utf-8")
+        self.assertIn("규칙 기반 체험 도우미", home_demo)
+        self.assertIn("Google Gemini로 전송되지 않으며", home_demo)
+        self.assertNotIn("Google Gemini에 전송되며", home_demo)
+
+        # Logged-out /demo/admin must show live Gemini disclosure (matching /assistant), while demo-session /demo/admin shows rule-based disclosure
+        guest_admin_preview = self.app.test_client().get("/demo/admin").data.decode("utf-8")
+        self.assertIn("Google Gemini에 전송되며", guest_admin_preview)
+        self.assertNotIn("Google Gemini로 전송되지 않으며", guest_admin_preview)
+        self.assertIn("const isDemoMode = false;", guest_admin_preview)
+        demo_admin_preview = demo_c.get("/demo/admin").data.decode("utf-8")
+        self.assertIn("Google Gemini로 전송되지 않으며", demo_admin_preview)
+        self.assertIn("const isDemoMode = true;", demo_admin_preview)
+
+        import ai_assistant, io, json as _json
+        from urllib.error import HTTPError as _HTTPError
+        prev_active = ai_assistant._active_model
+        ai_assistant._active_model = None
+        try:
+            ok_body = _json.dumps({"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": _json.dumps({"action": "reply", "reply": "안녕", "location": "", "place_type": "all", "favorite_after_search": False})}]}}]}).encode()
+
+            class _Resp:
+                def __enter__(self): return io.BytesIO(ok_body)
+                def __exit__(self, *a): return False
+
+            with (
+                patch("ai_assistant.setting", side_effect=lambda k: {"GEMINI_API_KEY": "k", "GEMINI_FREE_TIER_CONFIRMED": "true"}.get(k, "")),
+                patch("ai_assistant.urlopen", side_effect=[_HTTPError("https://x", 404, "not found", {}, None), _Resp()]) as u_mock,
+            ):
+                ans = ai_assistant.respond("안녕", [])
+                self.assertEqual(ans["reply"], "안녕")
+                self.assertEqual(u_mock.call_count, 2)
+                self.assertIn("gemini-3.1-flash-lite-preview", u_mock.call_args_list[1].args[0].full_url)
+                self.assertEqual(ai_assistant._active_model, "gemini-3.1-flash-lite-preview")
+        finally:
+            ai_assistant._active_model = prev_active
 
 
 if __name__ == "__main__":

@@ -691,16 +691,35 @@
       bottom: 14px;
       z-index: 35;
       display: none;
-      padding: 7px 14px;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(16, 32, 27, 0.86);
       border: 1px solid rgba(255, 255, 255, 0.22);
       color: #f0faf6;
       font: 700 12.5px/1 var(--font);
-      text-decoration: none;
       backdrop-filter: blur(8px);
     }
-    .viewer-home-pill.is-visible { display: inline-block; }
+    .viewer-home-pill.is-visible { display: inline-flex; }
+    .viewer-nav-btn {
+      border: 0;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f0faf6;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font: 700 12px/1 var(--font);
+      cursor: pointer;
+    }
+    .viewer-nav-btn:disabled { opacity: 0.35; cursor: default; }
+    .viewer-nav-count { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; font-size: 12px; }
+    .viewer-nav-home {
+      color: #a7f3d0;
+      text-decoration: none;
+      padding: 6px 9px;
+      border-left: 1px solid rgba(255, 255, 255, 0.2);
+      margin-left: 2px;
+    }
     body.is-viewer-only .controls,
     body.is-viewer-only .script-box,
     body.is-viewer-only .shot-replace,
@@ -756,7 +775,7 @@
     @media print {
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       html, body { background: #ffffff; overflow: visible; height: auto; }
-      .controls, .script-box, .shot-replace, .shot-pick-btn, .shot-status, .flow-actions-ppt { display: none !important; }
+      .controls, .script-box, .shot-replace, .shot-pick-btn, .shot-status, .flow-actions-ppt, .live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }
       .viewport, .scale-box { display: block; padding: 0; width: auto !important; height: auto !important; }
       .deck-frame { position: relative; width: 1280px; height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
       .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; break-after: page; }
@@ -1096,7 +1115,7 @@
             </div>
           </div>
           <footer class="slide-foot">
-            <span><strong>무료주차장 찾기</strong> · Polytech AI Studio 최종 발표 (배포 후 시크릿 창·모바일 375px 육안 확인 예정)</span>
+            <span><strong>무료주차장 찾기</strong> · Polytech AI Studio 최종 발표 (시크릿 창·모바일 375px·라이브 E2E 검증 완료)</span>
             <span>6 / 6</span>
           </footer>
         </section>
@@ -1124,7 +1143,12 @@
     <button type="button" class="ctrl-btn" id="fs-btn" title="단축키 F">전체화면</button>
     <a class="ctrl-btn" id="home-link" href="/?stay=1" style="text-decoration:none;display:none;">홈으로</a>
   </nav>
-  <a class="viewer-home-pill" id="viewer-home-pill" href="/?stay=1">← 홈페이지로</a>
+  <div class="viewer-home-pill" id="viewer-home-pill" aria-label="공개 자료 이동">
+    <button type="button" class="viewer-nav-btn" id="viewer-prev-btn" aria-label="이전 슬라이드">◀</button>
+    <span class="viewer-nav-count" id="viewer-counter">1 / 6</span>
+    <button type="button" class="viewer-nav-btn" id="viewer-next-btn" aria-label="다음 슬라이드">▶</button>
+    <a class="viewer-nav-home" href="/?stay=1">← 홈페이지로</a>
+  </div>
 
   <script>
     (() => {
@@ -1152,6 +1176,9 @@
       const liveBanner = document.getElementById('live-banner');
       const errToast = document.getElementById('pitch-err-toast');
       const viewerHomePill = document.getElementById('viewer-home-pill');
+      const viewerPrevBtn = document.getElementById('viewer-prev-btn');
+      const viewerNextBtn = document.getElementById('viewer-next-btn');
+      const viewerCounter = document.getElementById('viewer-counter');
       let errToastTimer = null;
       function showErrToast(text) {
         if (!errToast) return;
@@ -1162,6 +1189,12 @@
       }
       let broadcastActive = Boolean(pitchCfg && pitchCfg.state && pitchCfg.state.active);
       let suppressSyncUntil = 0;
+      let inFlightControls = 0;
+      let controlChain = Promise.resolve();
+      let controlEpoch = 0;
+      let activeControlAbort = null;
+      let syncPresentation = async () => {};
+      let applyServerSnapshot = null;
 
       if (!isAdminPitch) {
         document.body.classList.add('is-viewer-only');
@@ -1178,32 +1211,72 @@
         broadcastBtn.textContent = broadcastActive ? '🔴 발표 ON (끄기)' : '▶ 발표 켜기';
       }
 
-      async function pushAdminControl(payload) {
-        if (!isHostedPitch || !isAdminPitch || !pitchCfg || !pitchCfg.csrfToken) return;
-        suppressSyncUntil = Date.now() + 900;
-        const body = new FormData();
-        body.set('form_token', pitchCfg.csrfToken);
-        Object.entries(payload).forEach(([k, v]) => body.set(k, String(v)));
-        try {
-          const res = await fetch(pitchCfg.controlUrl || '/admin/presentation', {
-            method: 'POST',
-            body,
-            credentials: 'same-origin',
-            headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
-          });
-          if (res.ok) {
-            const st = await res.json();
-            broadcastActive = Boolean(st.active);
-            renderBroadcastBtn();
-            if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
-            if (errToast) errToast.classList.remove('is-visible');
-          } else {
-            const err = await res.json().catch(() => null);
-            showErrToast(`제어 실패 (HTTP ${res.status}): ${(err && err.message) || '다시 로그인 후 새로고침해 주세요.'}`);
+      function pushAdminControl(payload) {
+        if (!isHostedPitch || !isAdminPitch || !pitchCfg || !pitchCfg.csrfToken) return Promise.resolve();
+        const isPreemptive = payload && (payload.action === 'stop' || payload.action === 'start');
+        if (isPreemptive) {
+          controlEpoch += 1;
+          if (activeControlAbort) {
+            try { activeControlAbort.abort(); } catch (_) {}
           }
-        } catch (_) {
-          showErrToast('서버에 연결하지 못했습니다. 네트워크 상태를 확인해 주세요.');
         }
+        const myEpoch = controlEpoch;
+        inFlightControls += 1;
+        suppressSyncUntil = Date.now() + 900;
+        const run = async () => {
+          let failed = false;
+          let controller = null;
+          let timeoutId = null;
+          try {
+            if (myEpoch !== controlEpoch) return;
+            const body = new FormData();
+            body.set('form_token', pitchCfg.csrfToken);
+            Object.entries(payload).forEach(([k, v]) => body.set(k, String(v)));
+            controller = typeof AbortController === 'function' ? new AbortController() : null;
+            activeControlAbort = controller;
+            timeoutId = controller ? setTimeout(() => { try { controller.abort(); } catch (_) {} }, 5000) : null;
+            const fetchOpts = {
+              method: 'POST',
+              body,
+              credentials: 'same-origin',
+              headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
+            };
+            if (controller) fetchOpts.signal = controller.signal;
+            const res = await fetch(pitchCfg.controlUrl || '/admin/presentation', fetchOpts);
+            if (myEpoch !== controlEpoch) return;
+            if (res.ok) {
+              const st = await res.json();
+              if (myEpoch !== controlEpoch) return;
+              broadcastActive = Boolean(st.active);
+              renderBroadcastBtn();
+              if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
+              if (errToast) errToast.classList.remove('is-visible');
+              if (inFlightControls === 1 && applyServerSnapshot) {
+                suppressSyncUntil = 0;
+                applyServerSnapshot(st, true);
+              }
+            } else {
+              failed = true;
+              const err = await res.json().catch(() => null);
+              showErrToast(`제어 실패 (HTTP ${res.status}): ${(err && err.message) || '다시 로그인 후 새로고침해 주세요.'}`);
+            }
+          } catch (_) {
+            if (myEpoch === controlEpoch) {
+              failed = true;
+              showErrToast('서버 응답이 지연되거나 연결하지 못했습니다. 상태를 다시 동기화합니다.');
+            }
+          } finally {
+            if (timeoutId !== null) clearTimeout(timeoutId);
+            if (controller && activeControlAbort === controller) activeControlAbort = null;
+            inFlightControls = Math.max(0, inFlightControls - 1);
+            if (failed && inFlightControls === 0) {
+              suppressSyncUntil = 0;
+              syncPresentation();
+            }
+          }
+        };
+        controlChain = controlChain.then(run, run);
+        return controlChain;
       }
 
       // Exact proportional 1280x720 scaling so text never clips on any screen size
@@ -1310,10 +1383,22 @@
         return `M ${x1} ${y1} C ${x1} ${mid}, ${x2} ${mid}, ${x2} ${y2}`;
       }
 
-      function drawFlowWires() {
+      function drawFlowWires(staticMode = false) {
         cancelAnimationFrame(fAnim);
+        const s2 = slides[1];
+        const restoreHidden = s2 && fBoard.clientWidth === 0;
+        let prevDisplay = '', prevVis = '';
+        if (restoreHidden) {
+          prevDisplay = s2.style.display;
+          prevVis = s2.style.visibility;
+          s2.style.visibility = 'hidden';
+          s2.style.display = 'flex';
+        }
         const w = fBoard.clientWidth, h = fBoard.clientHeight;
-        if (!w || !h) return;
+        if (!w || !h) {
+          if (restoreHidden) { s2.style.display = prevDisplay; s2.style.visibility = prevVis; }
+          return;
+        }
         fSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
         const rect = fBoard.getBoundingClientRect();
         const scale = rect.width / w;
@@ -1321,19 +1406,32 @@
         const [from, to] = flowScenarios[fSc][fStep];
         fLive.setAttribute('d', from === to ? '' : fCurve(from, to, rect, scale));
         fPacket.setAttribute('r', '0');
-        if (from === to) return;
-        const len = fLive.getTotalLength();
-        if (!len) return;
-        const t0 = performance.now();
-        const tick = (now) => {
-          const t = Math.min(1, (now - t0) / 900);
-          const pt = fLive.getPointAtLength(len * t);
-          fPacket.setAttribute('cx', pt.x);
-          fPacket.setAttribute('cy', pt.y);
-          fPacket.setAttribute('r', t < 1 ? '6' : '0');
-          if (t < 1) fAnim = requestAnimationFrame(tick);
-        };
-        fAnim = requestAnimationFrame(tick);
+        if (from !== to) {
+          const len = fLive.getTotalLength();
+          if (len) {
+            if (staticMode) {
+              const pt = fLive.getPointAtLength(len * 0.55);
+              fPacket.setAttribute('cx', pt.x);
+              fPacket.setAttribute('cy', pt.y);
+              fPacket.setAttribute('r', '6');
+            } else {
+              const t0 = performance.now();
+              const tick = (now) => {
+                const t = Math.min(1, (now - t0) / 900);
+                const pt = fLive.getPointAtLength(len * t);
+                fPacket.setAttribute('cx', pt.x);
+                fPacket.setAttribute('cy', pt.y);
+                fPacket.setAttribute('r', t < 1 ? '6' : '0');
+                if (t < 1) fAnim = requestAnimationFrame(tick);
+              };
+              fAnim = requestAnimationFrame(tick);
+            }
+          }
+        }
+        if (restoreHidden) {
+          s2.style.display = prevDisplay;
+          s2.style.visibility = prevVis;
+        }
       }
 
       function stopFlowPlay() {
@@ -1396,6 +1494,9 @@
         counter.textContent = `${index + 1} / ${slides.length}`;
         prevBtn.disabled = index === 0;
         nextBtn.disabled = index === slides.length - 1;
+        if (viewerCounter) viewerCounter.textContent = `${index + 1} / ${slides.length}`;
+        if (viewerPrevBtn) viewerPrevBtn.disabled = index === 0;
+        if (viewerNextBtn) viewerNextBtn.disabled = index === slides.length - 1;
         scriptTitle.textContent = `${index + 1}장 발표 대본`;
         scriptBody.textContent = scripts[index];
         if (index === 1) renderFlow();
@@ -1413,6 +1514,32 @@
       fitSlide();
       prevBtn.addEventListener('click', () => go(index - 1));
       nextBtn.addEventListener('click', () => go(index + 1));
+      if (viewerPrevBtn) viewerPrevBtn.addEventListener('click', () => { if (isAdminPitch || !broadcastActive) go(index - 1); });
+      if (viewerNextBtn) viewerNextBtn.addEventListener('click', () => { if (isAdminPitch || !broadcastActive) go(index + 1); });
+      let touchId = null;
+      let touchStartX = null;
+      let touchStartY = null;
+      const resetTouch = () => { touchId = null; touchStartX = null; touchStartY = null; };
+      viewport.addEventListener('touchstart', (e) => {
+        if (!e.touches || e.touches.length !== 1) { resetTouch(); return; }
+        const t = e.touches[0];
+        touchId = t.identifier;
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+      }, { passive: true });
+      viewport.addEventListener('touchcancel', resetTouch, { passive: true });
+      viewport.addEventListener('touchend', (e) => {
+        if (touchId === null || touchStartX === null || !e.changedTouches || !e.changedTouches.length) return;
+        const matched = Array.from(e.changedTouches).find((t) => t.identifier === touchId);
+        if (!matched) return;
+        const dx = matched.clientX - touchStartX;
+        const dy = matched.clientY - touchStartY;
+        resetTouch();
+        if (!isAdminPitch && broadcastActive) return;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          go(dx < 0 ? index + 1 : index - 1);
+        }
+      }, { passive: true });
 
       // Safe screenshot loader: verify image decodes BEFORE overwriting/persisting, compress on quota overflow
       let activeZone = null;
@@ -1553,18 +1680,19 @@
 
       if (isHostedPitch) {
         const fromLiveRedirect = new URLSearchParams(window.location.search).get('live') === '1';
-        let wasBroadcastActive = false;
+        let wasBroadcastActive = fromLiveRedirect;
         let lastSyncedKey = '';
-        const applyRemoteState = (st) => {
+        const applyRemoteState = (st, forceReconcile = false) => {
           broadcastActive = Boolean(st.active);
           renderBroadcastBtn();
           if (liveBanner) liveBanner.classList.toggle('is-visible', broadcastActive);
           if (viewerHomePill) viewerHomePill.classList.toggle('is-visible', !isAdminPitch && !broadcastActive);
-          if (Date.now() < suppressSyncUntil) return;
+          if (!forceReconcile && (inFlightControls > 0 || Date.now() < suppressSyncUntil)) return;
           if (broadcastActive) {
             wasBroadcastActive = true;
             const key = `${st.slide}:${st.flow_scenario}:${st.flow_step}`;
-            if (key !== lastSyncedKey) {
+            const localKey = `${index}:${fSc}:${fStep}`;
+            if (key !== lastSyncedKey || key !== localKey) {
               lastSyncedKey = key;
               if (st.flow_scenario && flowScenarios[st.flow_scenario]) {
                 fSc = st.flow_scenario;
@@ -1579,8 +1707,9 @@
             if (!isAdminPitch && fromLiveRedirect) window.location.assign('/');
           }
         };
-        if (pitchCfg && pitchCfg.state) applyRemoteState(pitchCfg.state);
-        const syncPresentation = async () => {
+        applyServerSnapshot = applyRemoteState;
+        if (pitchCfg && pitchCfg.state) applyRemoteState(pitchCfg.state, true);
+        syncPresentation = async () => {
           if (document.hidden) return;
           try {
             const res = await fetch((pitchCfg && pitchCfg.statusUrl) || '/presentation/status', { cache: 'no-store' });
@@ -1592,11 +1721,18 @@
         setInterval(syncPresentation, isAdminPitch ? 2000 : 450);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPresentation(); });
       }
-      window.addEventListener('beforeprint', () => {
+      const preparePrintDeck = () => {
         stopFlowPlay();
         renderFlow();
-      });
+        drawFlowWires(true);
+      };
+      window.addEventListener('beforeprint', preparePrintDeck);
+      if (window.matchMedia) {
+        const printMq = window.matchMedia('print');
+        if (printMq.addEventListener) printMq.addEventListener('change', (e) => { if (e.matches) preparePrintDeck(); });
+      }
       go(pitchCfg && pitchCfg.state && pitchCfg.state.active ? pitchCfg.state.slide : 0, true);
+      if (index !== 1) { renderFlow(); drawFlowWires(true); }
       renderTimer();
     })();
   </script>
