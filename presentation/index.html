@@ -263,6 +263,65 @@
       background: #ffffff;
     }
     .shot-zone.has-image img { display: block; }
+    .reel-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #ffffff;
+      opacity: 0;
+      transition: opacity 0.55s ease;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .reel-layer.is-shown { opacity: 1; }
+    .reel-badge {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 4;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(11, 35, 29, 0.88);
+      color: #ecfdf5;
+      font: 700 11.5px/1.2 var(--font);
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+      pointer-events: none;
+    }
+    .shot-zone.has-reel .reel-badge { display: inline-flex; }
+    .reel-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+      animation: reelPulse 1.6s ease-in-out infinite;
+    }
+    @keyframes reelPulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+    .reel-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      z-index: 4;
+      background: rgba(5, 122, 85, 0.14);
+      display: none;
+      pointer-events: none;
+    }
+    .shot-zone.has-reel .reel-bar { display: block; }
+    .reel-bar > i {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #059669, #34d399);
+      transition: width 0.45s ease;
+    }
     .shot-placeholder {
       text-align: center;
       padding: 20px;
@@ -775,7 +834,7 @@
     @media print {
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       html, body { background: #ffffff; overflow: visible; height: auto; }
-      .controls, .script-box, .shot-replace, .shot-pick-btn, .shot-status, .flow-actions-ppt, .live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }
+      .controls, .script-box, .shot-replace, .shot-pick-btn, .shot-status, .flow-actions-ppt, .live-banner, .pitch-err-toast, .viewer-home-pill, .reel-layer, .reel-badge, .reel-bar { display: none !important; }
       .viewport, .scale-box { display: block; padding: 0; width: auto !important; height: auto !important; }
       .deck-frame { position: relative; width: 1280px; height: auto; transform: none !important; box-shadow: none; border-radius: 0; overflow: visible; }
       .slide { position: relative; display: flex !important; width: 1280px; height: 720px; page-break-after: always; break-after: page; }
@@ -826,10 +885,13 @@
               <div class="shot-card">
                 <div class="shot-bar">
                   <span class="shot-dots"><i></i><i></i><i></i></span>
-                  <span>캡처 ① · 첫 화면 &amp; 서울역 검색 결과</span>
+                  <span>실제 시연 ① · 첫 화면 → 서울역 · 강남역(5km) 검색</span>
                 </div>
-                <div class="shot-zone" data-slot="shot1" data-default="img/01_home_search.png">
+                <div class="shot-zone" data-slot="shot1" data-default="img/01_home_search.png" data-reel='[{"src":"img/01a_home_start.png","label":"① 첫 화면 · 서울역 칩 클릭"},{"src":"img/01_home_search.png","label":"② 서울역 3km 무료주차장 5곳 · 지도"},{"src":"img/01c_gangnam_5km.png","label":"③ 강남역 5km 검색 실반응 · 5곳"}]'>
                   <img alt="무료주차장 찾기 검색 결과 및 지도 화면">
+                  <img class="reel-layer" alt="" aria-hidden="true">
+                  <span class="reel-badge"><i class="reel-dot"></i><span class="reel-text"></span></span>
+                  <span class="reel-bar"><i></i></span>
                   <div class="shot-placeholder">
                     <span class="cam">🖼️</span>
                     <strong>사이트 검색 화면 캡처</strong>
@@ -1037,10 +1099,13 @@
               <div class="shot-card">
                 <div class="shot-bar">
                   <span class="shot-dots"><i></i><i></i><i></i></span>
-                  <span>캡처 ② · 전체 검색 결과(7곳) &amp; AI 주차장 도우미</span>
+                  <span>실제 시연 ② · 전체 결과 · 챗봇 &amp; 다크 모드 전환</span>
                 </div>
-                <div class="shot-zone" data-slot="shot2" data-default="img/02_demo_mode_features.png">
+                <div class="shot-zone" data-slot="shot2" data-default="img/02_demo_mode_features.png" data-reel='[{"src":"img/02_demo_mode_features.png","label":"① 라이트 모드 · 전체 결과 &amp; 챗봇"},{"src":"img/02b_demo_dark.png","label":"② ‘다크 모드로 바꿔줘’ 즉시 전환"}]'>
                   <img alt="즐겨찾기, 유료 전환 알림, AI 도우미 화면">
+                  <img class="reel-layer" alt="" aria-hidden="true">
+                  <span class="reel-badge"><i class="reel-dot"></i><span class="reel-text"></span></span>
+                  <span class="reel-bar"><i></i></span>
                   <div class="shot-placeholder">
                     <span class="cam">🖼️</span>
                     <strong>즐겨찾기 · AI 도우미 화면 캡처</strong>
@@ -1056,10 +1121,13 @@
               <div class="shot-card">
                 <div class="shot-bar">
                   <span class="shot-dots"><i></i><i></i><i></i></span>
-                  <span>캡처 ③ · 관리자 운영 대시보드</span>
+                  <span>실제 시연 ③ · 관리자 보고서 → 보안 분석 · 권한 관리</span>
                 </div>
-                <div class="shot-zone" data-slot="shot3" data-default="img/03_demo_admin.png">
+                <div class="shot-zone" data-slot="shot3" data-default="img/03_demo_admin.png" data-reel='[{"src":"img/03_demo_admin.png","label":"① AI 운영 보고서 · 원본 숫자 대조"},{"src":"img/03b_demo_admin_sec.png","label":"② 자동 보안 분석 · 즐겨찾기 순위 · 권한"}]'>
                   <img alt="관리자 운영 대시보드 화면">
+                  <img class="reel-layer" alt="" aria-hidden="true">
+                  <span class="reel-badge"><i class="reel-dot"></i><span class="reel-text"></span></span>
+                  <span class="reel-bar"><i></i></span>
                   <div class="shot-placeholder">
                     <span class="cam">🖼️</span>
                     <strong>관리자 대시보드 화면 캡처</strong>
@@ -1570,11 +1638,14 @@
       function applyImage(zone, src, persist) {
         const probe = new Image();
         probe.onload = () => {
-          const img = zone.querySelector('img');
+          const img = zone.querySelector('img:not(.reel-layer)');
           img.src = src;
           zone.classList.add('has-image');
-          if (persist) saveToStorage(zone.dataset.slot, src, probe, zone);
-          else setStatus(zone, '');
+          if (persist) {
+            zone.dataset.customPhoto = '1';
+            zone.classList.remove('has-reel');
+            saveToStorage(zone.dataset.slot, src, probe, zone);
+          } else setStatus(zone, '');
         };
         probe.onerror = () => {
           if (persist) {
@@ -1609,8 +1680,65 @@
         if (isAdminPitch) {
           try { saved = localStorage.getItem('ppt-' + zone.dataset.slot); } catch (_) {}
         }
-        if (saved) applyImage(zone, saved, false);
-        else if (defaultSrc) applyImage(zone, defaultSrc, false);
+        if (saved) {
+          zone.dataset.customPhoto = '1';
+          applyImage(zone, saved, false);
+        } else if (defaultSrc) {
+          applyImage(zone, defaultSrc, false);
+        }
+
+        // Animated live-demo storyboard reel (smooth crossfade, auto-paused on custom photo or print)
+        if (zone.dataset.reel && !zone.dataset.customPhoto) {
+          try {
+            const frames = JSON.parse(zone.dataset.reel).map((f) => ({
+              src: (isHostedPitch && f.src.startsWith('img/')) ? ('/pitch/' + f.src) : f.src,
+              label: f.label || '',
+            }));
+            if (frames.length > 1) {
+              const baseImg = zone.querySelector('img:not(.reel-layer)');
+              const overlay = zone.querySelector('.reel-layer');
+              const labelEl = zone.querySelector('.reel-text');
+              const barFill = zone.querySelector('.reel-bar > i');
+              frames.forEach((f) => { const p = new Image(); p.src = f.src; });
+              let rIdx = -1;
+              zone.classList.add('has-reel');
+              const showReelFrame = (nextIdx) => {
+                if (zone.dataset.customPhoto === '1' || !overlay) return;
+                const prevSrc = rIdx >= 0 ? frames[rIdx].src : (baseImg && baseImg.src);
+                rIdx = nextIdx % frames.length;
+                const fr = frames[rIdx];
+                const preload = new Image();
+                preload.onload = () => {
+                  if (zone.dataset.customPhoto === '1') return;
+                  if (baseImg && prevSrc) baseImg.src = prevSrc;
+                  overlay.style.transition = 'none';
+                  overlay.classList.remove('is-shown');
+                  overlay.src = fr.src;
+                  void overlay.offsetWidth;
+                  overlay.style.transition = '';
+                  overlay.classList.add('is-shown');
+                  if (labelEl) labelEl.textContent = fr.label;
+                  if (barFill) barFill.style.width = `${Math.round(((rIdx + 1) / frames.length) * 100)}%`;
+                };
+                preload.src = fr.src;
+              };
+              showReelFrame(0);
+              zone.addEventListener('click', (e) => {
+                if (e.target.closest('button')) return;
+                if (zone.dataset.customPhoto !== '1') showReelFrame(rIdx + 1);
+              });
+              window.addEventListener('beforeprint', () => {
+                if (zone.dataset.customPhoto !== '1' && baseImg && defaultSrc) baseImg.src = defaultSrc;
+              });
+              setInterval(() => {
+                if (document.hidden || zone.dataset.customPhoto === '1') return;
+                const parentSlide = zone.closest('.slide');
+                if (parentSlide && !parentSlide.classList.contains('is-active')) return;
+                showReelFrame(rIdx + 1);
+              }, zone.dataset.slot === 'shot1' ? 2600 : 2800);
+            }
+          } catch (_) {}
+        }
 
         const openPicker = () => {
           activeZone = zone;

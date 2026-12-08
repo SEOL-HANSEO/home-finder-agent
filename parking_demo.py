@@ -1522,8 +1522,12 @@ PRESENTATION_SLIDES = 6
 PRESENTATION_SCENARIOS = frozenset({"search", "map", "account", "email"})
 PRESENTATION_IMAGES = frozenset({
     "01_home_search.png",
+    "01a_home_start.png",
+    "01c_gangnam_5km.png",
     "02_demo_mode_features.png",
+    "02b_demo_dark.png",
     "03_demo_admin.png",
+    "03b_demo_admin_sec.png",
 })
 
 

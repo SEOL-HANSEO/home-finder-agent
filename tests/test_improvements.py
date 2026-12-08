@@ -1285,7 +1285,13 @@ class JointReviewImprovementTests(unittest.TestCase):
         self.assertIn("controlChain", guest_pitch)
         self.assertIn("key !== localKey", guest_pitch)
         self.assertIn("let wasBroadcastActive = fromLiveRedirect;", guest_pitch)
-        self.assertIn(".live-banner, .pitch-err-toast, .viewer-home-pill { display: none !important; }", guest_pitch)
+        self.assertIn(".live-banner, .pitch-err-toast, .viewer-home-pill, .reel-layer, .reel-badge, .reel-bar { display: none !important; }", guest_pitch)
+        for anim_img in ("01a_home_start.png", "01c_gangnam_5km.png", "02b_demo_dark.png", "03b_demo_admin_sec.png"):
+            resp = self.client.get(f"/pitch/img/{anim_img}")
+            try:
+                self.assertEqual(resp.status_code, 200)
+            finally:
+                resp.close()
 
         # 4) Home discoverability, quick-chip 5km 강남역, mode-specific chat disclosure, and Gemini 404 model fallback
         home_guest = self.app.test_client().get("/").data.decode("utf-8")
